@@ -1,0 +1,38 @@
+{
+  "candidates": [
+    {
+      "description": "Baseline candidate generated from a code-first Omega agent.",
+      "id": "docks-nightshift-baseline",
+      "metadata": {
+        "omega": {
+          "framework": {
+            "agentId": "docks-nightshift",
+            "bundleId": "docks-nightshift-framework",
+            "role": "baseline"
+          }
+        }
+      },
+      "spec": "../agents/docks-nightshift.json"
+    }
+  ],
+  "constraints": {
+    "maxFailedScenarios": 0,
+    "maxFailedSuites": 0,
+    "minImprovement": 0,
+    "minScore": 1,
+    "requireAllPassed": true
+  },
+  "evalSuites": [
+    "../evals/docks-nightshift-framework-docks-nightshift-agent-eval.json"
+  ],
+  "id": "docks-nightshift-framework-docks-nightshift-agent-optimization",
+  "metadata": {
+    "omega": {
+      "framework": {
+        "agentId": "docks-nightshift",
+        "bundleId": "docks-nightshift-framework",
+        "optimizer": "agent"
+      }
+    }
+  }
+}

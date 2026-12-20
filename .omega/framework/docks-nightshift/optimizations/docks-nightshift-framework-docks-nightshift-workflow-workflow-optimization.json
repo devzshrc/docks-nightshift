@@ -1,0 +1,43 @@
+{
+  "agents": [
+    "../agents/docks-nightshift.json"
+  ],
+  "candidates": [
+    {
+      "agents": [
+        "../agents/docks-nightshift.json"
+      ],
+      "description": "Baseline candidate generated from a code-first Omega workflow.",
+      "id": "docks-nightshift-workflow-baseline",
+      "metadata": {
+        "omega": {
+          "framework": {
+            "bundleId": "docks-nightshift-framework",
+            "role": "baseline",
+            "workflowId": "docks-nightshift-workflow"
+          }
+        }
+      },
+      "workflow": "../workflows/docks-nightshift-workflow.json"
+    }
+  ],
+  "constraints": {
+    "maxFailedSuites": 0,
+    "minImprovement": 0,
+    "minScore": 1,
+    "requireAllPassed": true
+  },
+  "id": "docks-nightshift-framework-docks-nightshift-workflow-workflow-optimization",
+  "metadata": {
+    "omega": {
+      "framework": {
+        "bundleId": "docks-nightshift-framework",
+        "optimizer": "workflow",
+        "workflowId": "docks-nightshift-workflow"
+      }
+    }
+  },
+  "workflowEvalSuites": [
+    "../workflow-evals/docks-nightshift-framework-docks-nightshift-workflow-workflow-eval.json"
+  ]
+}
