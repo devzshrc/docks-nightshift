@@ -23,4 +23,5 @@ const result = await runtime.run({
   input: process.argv.slice(2).join(" ") || "Reply with exactly NIGHTSHIFT_OK",
   sessionId: crypto.randomUUID(), userId: "local-user", workspaceId: spec.id
 });
+if (typeof result.content !== "string" || !result.content.trim()) throw new Error("Omega returned no model response");
 console.log(result.content);

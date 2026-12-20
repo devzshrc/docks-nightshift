@@ -6,7 +6,7 @@ Run `npm ci` with Node 24. Run `npm start` for the offline example.
 Run `npm run live` for a live Omega request through an authenticated Tirion CLI with tools disabled. This uses your model account.
 Run `npm run typecheck` to check TypeScript.
 
-For SonarQube Cloud, export SONAR_ORGANIZATION, SONAR_PROJECT_KEY and SONAR_TOKEN in the shell. Run `npm run sonar` to scan and wait for the quality gate. Keep tokens out of Git.
+[SonarQube Cloud](https://sonarcloud.io/summary/overall?id=devzshrc_docks-nightshift&branch=main) automatically analyzes pushes. The manual GitHub Actions scanner is for CI migration only. Disable automatic analysis before running it. Keep tokens out of Git.
 
 Codex configured the Omega starter, Tirion adapter and scanner. Tirion handled the live model test.
 
