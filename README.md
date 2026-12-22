@@ -64,6 +64,30 @@ The pilot uses fixed local fixture versions and approved adapters for R-03 and R
 
 Tirion implemented the core workflow, fixture, runner and repair checks. Codex helped with planning, setup, the offline viewer, debugging and integration tests. The main SonarQube gate covers the worker, not the candidate. This pilot is not a six-hour qualification run.
 
+## Night shift incident team
+
+`npm run shift` extends the night loop into an incident-handling team for the demo shop in `examples/shop/` (no dependencies, three seeded bugs: a wrong checkout total with a discount code, a slow product search, a checkout button hidden on narrow screens; `examples/shop/changes/` holds a pending change to `db/schema.sql`).
+
+```sh
+docker pull node:24-alpine
+npm run shift                          # scripted demo model, Docker sandbox
+npm run shift -- --model tirion        # real agents through the Tirion CLI
+open runs/morning-dashboard.html
+```
+
+Flow, per event from `examples/shop-events.mock.jsonl` (all mock data: alerts, user reports, a code push):
+
+1. Plain code orders events by impact tier (data loss and checkout failures first, layout last), then severity, then affected users.
+2. The orchestrator agent labels each event `ui`, `sde`, `se` or `database` and rates difficulty. Event text is quoted as JSON data, never instructions. Doubt, an unreadable reply or a database label goes to a person; so does any push that touches a schema file, whatever the model says.
+3. The testing agent writes a check that must fail twice on the current copy. No failing check goes to a person.
+4. The UI, SDE or SE specialist proposes a patch: first try at medium effort, one retry at high effort, then a person. It cannot edit `checks/`, tests or schema files; such a patch is thrown away.
+5. The comparator (plain code) runs the new check and the existing `checks/*` twice each in the Docker sandbox (`--network=none`, read-only) on the current and the patched copy. Verified means the failing check now passes and no other check got worse.
+6. `runs/morning-dashboard.html` is static HTML, untrusted text escaped, with one decision card per event: what happened, affected users, which bot, both comparator results, the patch and the command to apply it (`git apply --directory=examples/shop runs/team/patches/<id>.patch`).
+
+Patches are applied only to throw-away copies under `.specdrift/web/`. The team never changes the target, pushes or deploys; a person applies a verified patch. Every step is checkpointed in `.specdrift/team/` (rerun the same command after a kill to resume) and logged with a timestamp to `runs/night.jsonl`. Options: `--events`, `--target`, `--state`, `--out`, `--image`, `--model demo|tirion|echo`. The demo model is a script, not a model; `echo` sends every event to a person. Tests (`npm test`) use the same script with a local shell instead of Docker.
+
+Limits: priority keywords in report text can only move an event within the fixed order; a `category` field on the event is used first. `sde` means application logic, `se` performance and system behaviour.
+
 ## Original Omega starter
 
 # Docks Nightshift

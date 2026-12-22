@@ -1,0 +1,9 @@
+{
+  "name": "shop-demo",
+  "private": true,
+  "type": "module",
+  "description": "Tiny dependency-free shop used by the night shift incident team demo.",
+  "scripts": {
+    "start": "node server.js"
+  }
+}

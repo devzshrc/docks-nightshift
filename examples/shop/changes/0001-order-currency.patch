@@ -1,0 +1,10 @@
+--- a/db/schema.sql
++++ b/db/schema.sql
+@@ -9,6 +9,7 @@
+   id INTEGER PRIMARY KEY,
+   user_id INTEGER NOT NULL,
+   total_cents INTEGER NOT NULL,
++  currency TEXT NOT NULL DEFAULT 'USD',
+   created_at TEXT NOT NULL
+ );
+ 

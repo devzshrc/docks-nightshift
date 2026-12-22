@@ -6,6 +6,7 @@
     "start": "tsx quickstart.ts",
     "specdrift": "node specdrift/cli.js",
     "night": "node specdrift/night.js",
+    "shift": "node specdrift/team/team.js",
     "typecheck": "tsc --noEmit",
     "validate": "omega validate --spec omega.agent.json --json",
     "workflow": "omega workflow run omega.workflow.json --input \"hello\" --json",
@@ -14,7 +15,7 @@
     "prepack": "npm run check:scaffold",
     "live": "tsx scripts/live.ts",
     "sonar": "sh scripts/scan.sh",
-    "test": "node --test scripts/viewer.test.mjs specdrift/*.test.js",
+    "test": "node --test scripts/viewer.test.mjs specdrift/*.test.js specdrift/team/*.test.js",
     "web": "node web/server.mjs"
   },
   "dependencies": {
