@@ -133,6 +133,73 @@ test('interrupt stops between trials and the next run continues from the checkpo
   assert.equal(two.finished,1);
 });
 
+// Ctrl+C mid-step: the step's outcome (an abort error, a Blocked trial) is an artifact of the interrupt, not a result.
+const abortError = () => Object.assign(Error('The operation was aborted'),{name:'AbortError',code:'ABORT_ERR'});
+
+for (const agent of ['analyst','triage']) test(`interrupt during a model call (${agent}) is not saved; the restart asks the model again`,async t=>{
+  {
+    const dir = workdir(t,['pass one','fail two']);
+    rmSync(`${dir}/state`,{recursive:true,force:true});
+    const stop = new AbortController(), asked = [];
+    const first = await runNight(options(dir,{signal:stop.signal,
+      provider:fakeProvider({onCall:name=>asked.push(name),fail:name=>{if (name!==agent) return null; stop.abort(); return abortError();}})}));
+    assert.equal(first.stopReason,'interrupted',agent);
+    assert.equal(first.finished,0,agent);
+    assert.equal(first.errored,0,agent);
+    const second = [];
+    const two = await runNight(options(dir,{provider:fakeProvider({onCall:name=>second.push(name)})}));
+    assert.ok(second.includes(agent),`${agent} step must run again after restart`);
+    assert.equal(two.finished,1,agent);
+    assert.equal(two.stopReason,'',agent);
+    const report = readFileSync(`${dir}/runs/morning-report.md`,'utf8');
+    assert.doesNotMatch(report,/Model could not produce|No executable checks|aborted/,agent);
+    assert.match(report,/## Passed \(1\)/,agent);
+    assert.match(report,/## Failed \(1\)[\s\S]*Suggested next step/,agent);
+    rmSync(`${dir}/runs`,{recursive:true,force:true});
+  }
+});
+
+test('interrupt during resolve is not saved as a job error; the restart resolves again',async t=>{
+  const dir = workdir(t,['pass one']);
+  const stop = new AbortController();
+  const first = await runNight(options(dir,{signal:stop.signal,imageDigest:async()=>{stop.abort(); throw abortError();}}));
+  assert.equal(first.stopReason,'interrupted');
+  assert.equal(first.errored,0);
+  const two = await runNight(options(dir));
+  assert.equal(two.finished,1);
+  assert.equal(two.errored,0);
+  assert.match(readFileSync(`${dir}/runs/morning-report.md`,'utf8'),/## Passed \(1\)/);
+});
+
+for (const mode of ['blocked','throws']) test(`interrupt during a trial (${mode}) is not saved; the restart runs it again`,async t=>{
+  {
+    const dir = workdir(t,['pass one']);
+    rmSync(`${dir}/state`,{recursive:true,force:true});
+    const stop = new AbortController(), first = [], second = [];
+    const one = await runNight(options(dir,{signal:stop.signal,execute:async()=>{
+      first.push(1); stop.abort();
+      if (mode==='throws') throw abortError();
+      return {status:'Blocked',observed:'Runner unavailable or timed out'};
+    }}));
+    assert.equal(one.stopReason,'interrupted',mode);
+    assert.equal(first.length,1,mode);
+    const two = await runNight(options(dir,{execute:async()=>{second.push(1); return {status:'Pass',observed:'SD_PASS'};}}));
+    assert.equal(second.length,2,`${mode}: both trials run after restart`);
+    assert.equal(two.finished,1,mode);
+    assert.match(readFileSync(`${dir}/runs/morning-report.md`,'utf8'),/## Passed \(1\)/,mode);
+    rmSync(`${dir}/runs`,{recursive:true,force:true});
+  }
+});
+
+test('an unexpected error while interrupted is not saved as a failed job',async t=>{
+  const dir = workdir(t,['pass one']);
+  const stop = new AbortController();
+  const first = await runNight(options(dir,{signal:stop.signal,checkout:async()=>{stop.abort(); throw Error('spawn gh ENOENT');}}));
+  assert.equal(first.errored,0);
+  assert.equal(first.stopReason,'interrupted');
+  assert.equal((await runNight(options(dir))).finished,1);
+});
+
 test('only one run may hold a state directory',t=>{
   const dir = workdir(t);
   const store = openStore(`${dir}/state`);

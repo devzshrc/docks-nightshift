@@ -211,6 +211,9 @@ async function checkJob(c,job) {
     let result;
     try {result = await c.execute(target,build,row.script);}
     catch (error) {result = {status:'Blocked',observed:clip(error.message)};}
+    // Ctrl+C kills the container too; a Blocked result then is an artifact of the interrupt, not a trial outcome.
+    // A conclusive Pass or Fail that finished as the abort landed is still a real result.
+    if (c.aborted() && result.status==='Blocked') throw new Stopped('interrupted during trial');
     c.store.save(name,{status:result.status,observed:result.observed});
     c.log({job:job.id,step:'trial',row:row.id,build,attempt,status:result.status});
   }
@@ -247,6 +250,8 @@ async function runJob(c,job) {
   const stage = async (name,fn,note=()=>({})) => {
     if (c.store.get(key(job,name))) return;
     const value = await fn();
+    // A step that ran into an interrupt (abort error, warning built from it) is not a result: leave it unsaved so a restart reruns it.
+    if (c.aborted()) throw new Stopped('interrupted during '+name);
     c.store.save(key(job,name),value);
     c.log({job:job.id,step:name,status:value?.error?'failed':'completed',...note(value)});
   };
@@ -352,7 +357,7 @@ export async function runNight(options={}) {
         if (c.stopped()) break;
         try {await runJob(c,job);}
         catch (error) {
-          if (error instanceof Stopped) break;
+          if (error instanceof Stopped || c.aborted()) break;
           // A broken job must not take the night down: record it for a person and go on.
           store.save(key(job,'done'),{status:'error',error:clip(error.message,300)});
           log({job:job.id,step:'job',status:'failed',error:clip(error.message,300)});
