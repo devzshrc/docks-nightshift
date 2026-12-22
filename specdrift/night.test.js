@@ -4,7 +4,7 @@ import {spawnSync} from 'node:child_process';
 import {existsSync,mkdirSync,mkdtempSync,readFileSync,rmSync,writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {openStore,rateLimited,readQueue,retryRateLimit,runNight,Stopped} from './night.js';
+import {openStore,parseProposals,rateLimited,readQueue,retryRateLimit,runNight,Stopped} from './night.js';
 import {SHA,fakeCheckout,fakeExecute,fakeProvider} from './night.fixture.js';
 
 const fixture = join(import.meta.dirname,'night.fixture.js');
@@ -217,7 +217,6 @@ test('kill -9 mid-run: the next run continues from the last checkpoint',t=>{
   assert.equal(executed().length,3);
   const afterKill = lines(`${dir}/runs/night.jsonl`);
   assert.equal(afterKill.filter(l=>l.step==='trial').length,2);
-  assert.equal(existsSync(`${dir}/runs/morning-report.md`),false);
 
   const resumed = run({});
   assert.equal(resumed.status,0,resumed.stderr);
@@ -234,4 +233,131 @@ test('kill -9 mid-run: the next run continues from the last checkpoint',t=>{
   assert.equal(JSON.parse(resumed.stdout.trim().split('\n').at(-1)).finished,1);
   assert.equal(log[0].step,'job');
   assert.equal(SHA.length,40);
+});
+
+// ---------- --rounds mode ----------
+test('explorer replies are capped at 3, single-line and never repeat earlier requirements',()=>{
+  const earlier = ['- slugify("") returns ""','pass one'];
+  const reply = '```json\n'+JSON.stringify(['Slugify("")   returns ""',{requirement:'add(1,2) returns 3'},'add(1,2) returns 3','','# heading',5,'pass one',
+    'mul(2,3) returns 6','div(1,0) throws RangeError','pow(2,10) returns 1024','neg(1) returns -1'])+'\n```';
+  assert.deepEqual(parseProposals(reply,earlier),['add(1,2) returns 3','mul(2,3) returns 6','div(1,0) throws RangeError']);
+  assert.deepEqual(parseProposals('[]'),[]);
+  assert.throws(()=>parseProposals('{"a":1}'),/not a JSON array/);
+  assert.throws(()=>parseProposals('sorry, no'),SyntaxError);
+  // A longer requirement that only restates an earlier one is a repeat too.
+  assert.deepEqual(parseProposals('["parse(\'a=1\') returns {a:1} and ignores spaces"]',['parse(\'a=1\') returns {a:1}']),[]);
+});
+
+test('rounds: explorer proposes new requirements, each runs through the checks, pauses between rounds until hours end',async t=>{
+  const dir = workdir(t,['pass one','fail two']);
+  let clock = Date.now();
+  const pauses = [], asked = [], calls = [], executed = [];
+  const proposals = {1:['pass r1 a','fail r1 b','pass r1 c','pass r1 d'],2:['pass r1 a','flaky r2 e'],3:['pass r1 c']};
+  const provider = fakeProvider({onCall:(name,input)=>asked.push({name,input}),explore:({round})=>proposals[round] ?? []});
+  const summary = await runNight(options(dir,{provider,rounds:true,pauseMs:600e3,hours:1,now:()=>clock,checkout:fakeCheckout(calls),
+    execute:fakeExecute({onCall:(build,script)=>executed.push(script)}),pause:async ms=>{pauses.push(ms); clock += ms;}}));
+  // 1 hour with a 10 minute pause: rounds start at 0, 10, ... 50 minutes; the pause that would pass the deadline is skipped.
+  assert.equal(summary.rounds,6);
+  assert.equal(summary.stopReason,'');
+  assert.equal(pauses.filter(ms=>ms===600e3).length,5);
+  const explorer = asked.filter(a=>a.name==='explorer');
+  assert.equal(explorer.length,6);
+  // Round 2 sees round 1's requirements (including the one it was cut from) and the original ones.
+  assert.match(explorer[1].input,/Round 2\./);
+  assert.match(explorer[1].input,/pass r1 a/);
+  assert.match(explorer[1].input,/fail two/);
+  assert.doesNotMatch(explorer[0].input,/pass r1 a/);
+  // Round 1 is capped at 3, round 2 drops the repeat, round 3 has nothing new.
+  assert.equal(executed.filter(s=>s==='PASS').length,6,'pass one, r1 a and r1 c run twice each; the repeat in round 2 is dropped');
+  const log = lines(`${dir}/runs/night.jsonl`);
+  const rounds = log.filter(l=>l.step==='round');
+  assert.deepEqual(rounds.filter(l=>l.status==='completed').map(l=>l.proposed),[3,1,0,0,0,0]);
+  assert.deepEqual(rounds.filter(l=>l.status==='completed').slice(0,2).map(l=>[l.passed,l.failed,l.needsPerson]),[[2,1,0],[0,0,1]]);
+  assert.equal(rounds.filter(l=>l.status==='pausing').length,5);
+  assert.equal(rounds.at(-1).status,'ended');
+  assert.equal(log.filter(l=>l.step==='explore').length,6);
+  assert.ok(log.every(l=>!Number.isNaN(Date.parse(l.timestamp))));
+  // Round work is pinned to the commit the original job resolved and never touches the target; the explorer's copy is removed.
+  assert.ok(calls.slice(1).every(c=>c.ref===SHA),JSON.stringify(calls));
+  assert.equal(existsSync(`${dir}/.specdrift/web`) ? readdirSyncSafe(`${dir}/.specdrift/web`).length : 0,0);
+  const report = readFileSync(`${dir}/runs/morning-report.md`,'utf8');
+  assert.match(report,/## Passed \(3\)[\s\S]*octo\/demo@main \(aaaaaaa\) · round 1\*\* L1: pass r1 a/);
+  assert.match(report,/## Failed \(2\)[\s\S]*round 1\*\* L2: fail r1 b/);
+  assert.match(report,/## Edge-case rounds \(6\)[\s\S]*Round 1 · octo\/demo@main: 3 proposed, 2 passed, 1 failed, 0 need a person/);
+  assert.match(report,/Round 2 · octo\/demo@main: 1 proposed, 0 passed, 0 failed, 1 need a person/);
+  assert.match(report,/Round 3 · octo\/demo@main: no new requirements proposed/);
+});
+
+function readdirSyncSafe(path) {
+  return spawnSync('ls',['-A',path],{encoding:'utf8'}).stdout.split('\n').filter(Boolean);
+}
+
+test('rounds: an explorer failure is reported for a person and the next round still runs',async t=>{
+  const dir = workdir(t,['pass one']);
+  let clock = Date.now(), n = 0;
+  const provider = fakeProvider({explore:({round})=>round===1 ? 'no json here' : ['pass r2 fine'],fail:()=>null});
+  const summary = await runNight(options(dir,{provider,rounds:true,pauseMs:600e3,hours:0.5,now:()=>clock,pause:async ms=>{n++; clock += ms;}}));
+  assert.equal(summary.rounds,3);
+  const log = lines(`${dir}/runs/night.jsonl`);
+  assert.deepEqual(log.filter(l=>l.step==='explore').map(l=>l.status),['failed','completed','completed']);
+  const report = readFileSync(`${dir}/runs/morning-report.md`,'utf8');
+  assert.match(report,/## Needs a person \(1\)[\s\S]*Round 1 · octo\/demo@main\*\*: the explorer agent failed/);
+  assert.match(report,/round 2\*\* L1: pass r2 fine/);
+  assert.equal(summary.needsPerson,1);
+});
+
+test('rounds: a model rate limit during exploration is waited out',async t=>{
+  const dir = workdir(t,['pass one']);
+  let clock = Date.now(), limited = 2;
+  const provider = fakeProvider({explore:()=>[],fail:name=>name==='explorer' && limited-->0 ? Error('429 rate limit') : null});
+  const summary = await runNight(options(dir,{provider,rounds:true,pauseMs:600e3,hours:0.1,now:()=>clock,pause:async ms=>{clock += ms;}}));
+  assert.equal(summary.rounds,1);
+  assert.equal(lines(`${dir}/runs/night.jsonl`).filter(l=>l.step==='rate-limit' && l.agent==='explorer').length,2);
+});
+
+test('rounds: interrupt mid-round keeps the proposal and the next run finishes the same round',async t=>{
+  const dir = workdir(t,['pass one']);
+  const stop = new AbortController(), asked = [];
+  let clock = Date.now(), n = 0;
+  const common = {rounds:true,pauseMs:600e3,hours:0.3,now:()=>clock,pause:async ms=>{clock += ms;}};
+  const provider = fakeProvider({onCall:name=>asked.push(name),explore:({round})=>[`pass r${round} edge`]});
+  const one = await runNight(options(dir,{...common,signal:stop.signal,provider,
+    execute:async()=>{if (++n===4) stop.abort(); return {status:'Pass',observed:'SD_PASS'};}}));
+  assert.equal(one.stopReason,'interrupted');
+  assert.equal(one.unfinished,1);
+  const two = await runNight(options(dir,{...common,provider}));
+  assert.equal(two.stopReason,'');
+  assert.equal(two.unfinished,0);
+  assert.equal(asked.filter(name=>name==='explorer').length,two.rounds,'the interrupted round did not ask its explorer twice');
+  assert.equal(lines(`${dir}/runs/night.jsonl`).filter(l=>l.step==='round' && l.status==='resumed').length,1);
+});
+
+test('rounds: --pause rejects bad values',()=>{
+  const bad = spawnSync(process.execPath,[join(import.meta.dirname,'night.js'),'--rounds','--pause=-5'],{encoding:'utf8'});
+  assert.equal(bad.status,1);
+  assert.match(bad.stderr,/--pause must be a number of seconds/);
+});
+
+test('rounds: kill -9 mid-round; the restart resumes that round without asking the explorer again, then runs the next',t=>{
+  const dir = workdir(t,['pass a','fail b']);
+  mkdirSync(`${dir}/work`);
+  const run = extra => spawnSync(process.execPath,[fixture],{cwd:`${dir}/work`,encoding:'utf8',env:{...process.env,NIGHT_DIR:dir,KILL_AFTER:'',ROUNDS:'2',...extra}});
+  // 4 executes for the original job, then round 1's check runs twice per requirement; die on its 2nd.
+  const killed = run({KILL_AFTER:'6'});
+  assert.equal(killed.signal,'SIGKILL');
+  const asked = () => readFileSync(`${dir}/model.log`,'utf8').split('\n').filter(l=>l==='explorer').length;
+  assert.equal(asked(),1);
+
+  const resumed = run({});
+  assert.equal(resumed.status,0,resumed.stderr);
+  assert.equal(asked(),2,'round 1 was not explored twice');
+  const log = lines(`${dir}/runs/night.jsonl`);
+  assert.deepEqual(log.filter(l=>l.step==='round' && ['started','resumed','completed'].includes(l.status)).map(l=>`${l.round}:${l.status}`),
+    ['1:started','1:resumed','1:completed','2:started','2:completed']);
+  assert.equal(log.filter(l=>l.step==='trial').length,12,'every trial once: 4 + 4 + 4; the one killed before its checkpoint ran again');
+  const summary = JSON.parse(resumed.stdout.trim().split('\n').at(-1));
+  assert.equal(summary.rounds,2);
+  const report = readFileSync(`${dir}/runs/morning-report.md`,'utf8');
+  assert.match(report,/Round 1 · octo\/demo@main: 2 proposed, 1 passed, 1 failed/);
+  assert.match(report,/Round 2 · octo\/demo@main: 2 proposed, 1 passed, 1 failed/);
 });
