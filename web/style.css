@@ -1,0 +1,61 @@
+*{box-sizing:border-box}body{margin:0;color:#1d1f1e;font:15px/1.5 Inter,-apple-system,BlinkMacSystemFont,"Helvetica Neue",Arial,sans-serif;letter-spacing:-.012em}
+header,.brand,nav,.local,.top,.line,.banner,.pill,#controls{display:flex;align-items:center;gap:12px}
+header{height:72px;padding:0 5%;border-bottom:1px solid #e8eae9;gap:50px}
+a{color:inherit;text-decoration:none}a:hover,.link{color:#08785d}
+.brand{font-weight:700;letter-spacing:-.05em;font-size:21px;gap:8px}
+nav{gap:26px;color:#686868;height:100%}nav a{display:grid;align-items:center;height:100%;border-bottom:2px solid transparent}
+.active{border-color:#08785d;color:#151515;font-weight:550}
+.local{margin-left:auto;font-size:13px;color:#626262;gap:7px}
+i{display:inline-block;width:7px;height:7px;border-radius:50%;background:currentColor}
+.local i{background:#128660}
+main{width:min(1100px,90%);margin:44px auto 80px}
+.top,.line{justify-content:space-between;flex-wrap:wrap}
+h1{font-size:34px;font-weight:600;letter-spacing:-.045em;margin:18px 0 26px;line-height:1.2;overflow-wrap:anywhere}
+h3{font-size:17px;letter-spacing:-.025em;margin:25px 0 10px}
+h3:first-child{margin-top:0}
+button,input,select,textarea,.primary{font:inherit;border:0;background:#f3f5f4;padding:10px 14px;border-radius:9px;color:inherit;max-width:100%}
+button,select,.primary,.link{cursor:pointer}
+.primary,button{font-size:14px;font-weight:550;display:inline-flex;justify-content:center}
+.primary{background:#08694f;color:#fff}.primary:hover{background:#07523f;color:#fff}
+button:disabled{opacity:.45;cursor:default}
+:focus-visible{outline:2px solid #07865f;outline-offset:3px}
+.filters{margin:16px 0 22px;font-size:14px}
+.filters input{width:310px}
+.row{display:grid;align-items:center;grid-template-columns:2fr 1fr 1.2fr 1.4fr;gap:12px;padding:19px 16px;border-bottom:1px solid #ededed}
+.row:hover,.labels{background:#f7f8f7;color:inherit}.labels{border:none;border-radius:9px;font-size:13px;color:#626262;padding-block:12px}
+b{font-weight:570}small{display:block;margin-top:3px;color:#686868;font-size:13px}
+.pill{font-weight:500;gap:7px;border-radius:6px;display:inline-flex;padding:4px 9px;font-size:13px;background:#f1f1f0;color:#555}
+.pill:first-letter,b{text-transform:none}.pill.pass{color:#08684b;background:#e4f5ed}.pill.fail{color:#aa341e;background:#ffebe6}.pill.live{color:#284f99;background:#e6eeff}
+.banner{background:#eff6f3;border-radius:12px;padding:20px;gap:22px;margin-bottom:24px;flex-wrap:wrap}
+.banner b{margin-left:auto}
+.grid{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:6%;align-items:start}
+aside{background:#f6f8f7;border-radius:16px;padding:26px;overflow-wrap:anywhere}
+.line,.event,section{padding:14px 0;border-bottom:1px solid #e4e7e6}
+label{font-weight:550;display:block}
+#name,textarea{width:100%;margin:9px 0 24px;font-weight:400;background:white;border:1px solid #d8dddb}
+textarea{height:275px;resize:vertical;line-height:1.65;margin-bottom:0}
+.link{font-size:14px;position:relative}
+#file{position:absolute;inset:0;opacity:0;width:100%;cursor:pointer}
+.link:focus-within{outline:2px solid #08785d}
+p,li,time,main>a{color:#666;font-size:14px}
+li{margin-block:6px}section:first-child{padding-top:0}section{overflow-wrap:anywhere}
+.choice{display:flex;gap:10px;align-items:start;margin:22px 0;font-size:14px;font-weight:400}
+input[type=checkbox]{accent-color:#08785d;flex:none;width:17px;height:17px}
+.event{display:grid;grid-template-columns:110px 1fr;gap:12px}
+.event b,.pill{text-transform:capitalize}
+[role=alert]{position:fixed;bottom:18px;left:5%;right:5%;background:#852f20;color:white;padding:14px;border-radius:10px}
+@media(max-width:800px){
+.grid{display:flex;flex-direction:column;gap:24px}.grid>*{width:100%}
+.local,.labels{display:none}header{justify-content:space-between;gap:10px}nav{gap:14px;font-size:14px}
+main{margin-top:24px}h1{font-size:26px;margin:15px 0}
+.row{grid-template-columns:1fr auto;padding:16px 0;font-size:14px}.row span{overflow-wrap:anywhere}
+.filters input{flex:1;min-width:120px}.banner{gap:10px;margin-top:20px}.banner b{margin:0}
+#controls{margin-bottom:12px}.brand{font-size:18px}.event{grid-template-columns:92px 1fr}
+}
+progress{width:100%;height:6px;accent-color:#08785d;display:block;margin:-17px 0 22px}
+form select,#git input:not([type=checkbox]){display:block;width:100%;margin:7px 0 18px;font-weight:400}
+.refs{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.refs label{min-width:0}
+.script{height:155px;font:13px/1.5 monospace}
+.script:placeholder-shown{height:56px}
+@media(min-width:801px){aside{position:sticky;top:20px}}

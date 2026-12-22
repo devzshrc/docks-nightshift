@@ -1,0 +1,37 @@
+import { chromium } from 'playwright'
+import assert from 'node:assert/strict'
+const browser=await chromium.launch()
+try{
+const p=await browser.newPage({viewport:{width:1440,height:900}})
+p.setDefaultTimeout(20000)
+p.on('pageerror',console.error)
+const shot=async name=>p.screenshot({path:'web/'+name+'.png'})
+const click=text=>p.getByText(text,{exact:false}).first().click()
+await p.goto('http://127.0.0.1:4173/#setup')
+await p.waitForSelector('#source')
+await p.selectOption('#mode','sample')
+await shot('setup')
+await click('Review checks')
+await p.check('#approve')
+await click('Start verification')
+await p.waitForSelector('#events .event:nth-child(5)')
+await click('Stop')
+await click('Resume')
+await p.waitForSelector('#events .event:nth-child(9)')
+await shot('monitor')
+await p.waitForSelector('.banner .pass')
+const run=await (await p.request.get('http://127.0.0.1:4173/api/runs/'+p.url().split('/').at(-1))).json()
+const ids=run.events.filter(e=>e.status==='completed').map(e=>e.trialId)
+assert.equal(ids.length,8)
+assert.equal(new Set(ids).size,8)
+assert.equal(run.recommendation,'Hold')
+await click('Open report')
+await p.waitForSelector('article')
+console.log(run.id,ids.length)
+await p.setViewportSize({width:390,height:844})
+for(const url of ['#runs','#setup','#run/'+run.id]){
+ await p.goto('http://127.0.0.1:4173/'+url)
+ await p.waitForSelector('main h1')
+ assert.equal(await p.evaluate(()=>document.body.scrollWidth),390)
+}
+}finally{await browser.close()}

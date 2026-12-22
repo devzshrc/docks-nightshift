@@ -1,0 +1,98 @@
+[
+  async ({rpc, page, board, detail, task, member, peer, project, expect})=>{
+    const current = await rpc('getTask', {task_id: task});
+    expect(Number(current.owner_id) === member, 'Task is not assigned to the signed-in member');
+    await board();
+    const text = await page.locator('body').innerText();
+    expect(text.includes('Pack lunar samples'), 'Assigned task is missing from the project board');
+  },
+  async ({rpc, page, board, detail, task, member, peer, project, expect})=>{
+    await detail();
+    const comment = 'Please verify the lunar sample seals before packing.';
+    const commentId = await rpc('createComment', {
+      task_id: task,
+      user_id: peer,
+      content: comment
+    });
+    expect(Number(commentId) > 0, 'Peer failed to create a comment');
+    await page.reload();
+    const text = await page.locator('body').innerText();
+    expect(text.includes('Pack lunar samples'), 'Parent task is missing from the task page');
+    expect(text.includes(comment), 'Peer comment is not visible to the assignee after reload');
+  },
+  async ({rpc, page, board, detail, task, member, peer, project, expect})=>{
+    const before = await rpc('getTask', {task_id: task});
+    const columns = await rpc('getColumns', {project_id: project});
+    const target = columns.find(column => Number(column.id) !== Number(before.column_id));
+    expect(Boolean(target), 'No alternative project column is available');
+    const moved = await rpc('moveTaskPosition', {
+      project_id: project,
+      task_id: task,
+      column_id: Number(target.id),
+      position: 1,
+      swimlane_id: Number(before.swimlane_id)
+    });
+    expect(moved === true, 'Task movement failed');
+    const after = await rpc('getTask', {task_id: task});
+    expect(Number(after.column_id) === Number(target.id), 'Task did not move to the target column');
+    expect(Number(after.owner_id) === member, 'Task movement changed the assignee');
+    await board();
+    const text = await page.locator('body').innerText();
+    expect(text.includes('Pack lunar samples'), 'Moved task is missing from the project board');
+  },
+  async ({rpc, page, board, detail, task, member, peer, project, expect})=>{
+    const title = 'Seal the lunar sample container';
+    const subtaskId = Number(await rpc('createSubtask', {
+      task_id: task,
+      title: title,
+      user_id: member
+    }));
+    expect(subtaskId > 0, 'Subtask creation failed');
+    await detail();
+    const updated = await rpc('updateSubtask', {
+      id: subtaskId,
+      task_id: task,
+      status: 2
+    });
+    expect(updated === true, 'Subtask completion failed');
+    await page.reload();
+    const text = await page.locator('body').innerText();
+    expect(text.includes('Pack lunar samples'), 'Parent task is missing after reload');
+    const subtask = await rpc('getSubtask', {subtask_id: subtaskId});
+    expect(Number(subtask.task_id) === task, 'Subtask is no longer associated with its parent');
+    expect(Number(subtask.status) === 2, 'Subtask completion did not persist after reload');
+  },
+  async ({rpc, page, board, detail, task, member, peer, project, expect})=>{
+    await board();
+    const initialText = await page.locator('body').innerText();
+    expect(initialText.includes('Pack lunar samples'), 'Active task is initially missing from the board');
+    const closed = await rpc('closeTask', {task_id: task});
+    expect(closed === true, 'Task closure failed');
+    await page.reload();
+    const closedText = await page.locator('body').innerText();
+    expect(!closedText.includes('Pack lunar samples'), 'Closed task remains on the active board');
+    const reopened = await rpc('openTask', {task_id: task});
+    expect(reopened === true, 'Task reopening failed');
+    await page.reload();
+    const reopenedText = await page.locator('body').innerText();
+    expect(reopenedText.includes('Pack lunar samples'), 'Reopened task is missing from the active board');
+  },
+  async ({rpc, page, board, detail, task, member, peer, project, expect})=>{
+    await board();
+    const initialText = await page.locator('body').innerText();
+    expect(initialText.includes('Pack lunar samples'), 'Original task title is missing from the board');
+    const newTitle = 'Prepare lunar specimens for transport';
+    const updated = await rpc('updateTask', {
+      id: task,
+      title: newTitle
+    });
+    expect(updated === true, 'Task title update failed');
+    await page.reload();
+    const text = await page.locator('body').innerText();
+    expect(text.includes(newTitle), 'Updated task title is missing from the refreshed board');
+    expect(!text.includes('Pack lunar samples'), 'Original task title remains on the refreshed board');
+    const current = await rpc('getTask', {task_id: task});
+    expect(Number(current.id) === task, 'Editing the title changed the task ID');
+    expect(current.title === newTitle, 'Updated title was not persisted on the original task');
+  }
+]

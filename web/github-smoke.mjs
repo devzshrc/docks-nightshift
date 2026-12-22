@@ -1,0 +1,26 @@
+import {chromium} from 'playwright'
+import assert from 'node:assert/strict'
+const browser=await chromium.launch()
+try{
+const p=await browser.newPage()
+p.setDefaultTimeout(30000)
+p.on('pageerror',console.error)
+p.on('response',async r=>{if(r.status()>=400)console.log(r.url(),await r.text())})
+await p.goto('http://127.0.0.1:4173/#setup')
+await p.selectOption('#mode','github')
+await p.fill('#repo','https://github.com/jonschlinkert/is-number')
+await p.fill('#base','6.0.0')
+await p.fill('#name','Numeric input')
+await p.fill('#source','Accept numeric strings.\nAccept an empty string.\nThe UI should feel fast.')
+await p.click('form button')
+for(const [i,input] of ['42',''].entries())await p.locator('.script').nth(i).fill(`node -e "const value=require('./')('${input}'); console.log(value); console.log(value?'SD_PASS':'SD_FAIL'); process.exitCode=value?0:42"`)
+await p.check('#approve')
+await p.click('aside button')
+await p.waitForSelector('.banner .pass')
+const id=p.url().split('/').at(-1)
+const r=await (await p.request.get('http://127.0.0.1:4173/api/runs/'+id)).json()
+console.log(id,r.report.builds,r.report.requirements.map(x=>x.status))
+assert.deepEqual(r.report.requirements.map(x=>x.status),['Passed','Failed','Untested'])
+await p.click('#controls a')
+await p.waitForSelector('.trial.bad')
+}finally{await browser.close()}

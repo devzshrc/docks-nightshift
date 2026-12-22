@@ -1,3 +1,71 @@
+# SpecDrift
+
+Compare an approved Markdown requirement with two versions of a synthetic workspace app. Inspect the real Chromium export and verify a proposed policy change separately.
+
+## Local web app
+
+After installing the dependencies, Chromium and Docker image below, run `npm run web`. Open http://127.0.0.1:4173/#setup and keep the server running. Use the exact address for local origin checks.
+
+Review the synthetic requirements and approve the checks. Tirion repair is optional and uses your account. A closed browser does not stop the worker. Use Stop and Resume in the monitor to exercise checkpoint recovery. Open the report for the evidence and candidate patch. The app keeps local project inputs in .specdrift/web. Select Workspace sample to run the original demo.
+
+Run `node web/smoke.mjs` with the server idle to test a real stop and resume with no repair request. This creates a sample run.
+
+## GitHub verification
+
+Sign in with `gh auth login`. Use `npm run web` and open http://127.0.0.1:4173/#setup. Paste a GitHub.com URL or owner/repo. Select a branch, tag or SHA and an optional baseline. Each ref resolves to a specific commit. Only test authorized repositories. Snapshots stay locally under .specdrift/web until removed.
+
+Select a trusted local Linux Docker image with /bin/sh and all required tools. Pull it first, for example `docker pull python:3.12-alpine`. The worker copies each read-only source snapshot into a temporary workspace. The runner disables network access. Submodule contents, links, original executable bits and Git LFS downloads are unsupported. Limits include 32 MiB compressed, 100 MiB expanded, 16 MiB per file and 15,000 archive entries.
+
+Import plain text or Markdown (32,000 characters, 500 nonempty lines). Put one obligation on each line. Headings and unchecked lines count as untested. Opting in sends the PRD and selected source excerpts to Tirion. Sensitive-file filtering is best effort. Use manual checks for confidential projects.
+
+Review each shell check before approval. Each runs twice per build using /bin/sh -e with a 45 second timeout and 512 MiB memory. Print SD_PASS on the final line with exit 0 or SD_FAIL with exit 42. Other results are blocked. Checks can print diagnostics into reports. Do not include secrets. Only use trusted code and scripts. This adapter relies on check output and cannot independently validate a misleading script.
+
+For example, test the requirement “Accept numeric strings” against jonschlinkert/is-number in node:24-alpine.
+
+```sh
+node -e "const ok=require('./')('42'); console.log(ok?'SD_PASS':'SD_FAIL'); process.exitCode=ok?0:42"
+```
+
+Run `node web/github-smoke.mjs` with the server idle for an online test with two revisions. The GitHub profile supports checks and reports only. Automated fixes remain limited to the sample.
+
+## Run the pilot
+
+Use Node 24, npm and a running Docker engine. Run these commands from the repository root.
+
+```sh
+npm ci
+npx playwright install chromium
+docker pull node:24-alpine
+npm test
+npm run specdrift -- plan
+```
+
+Review approved.md locally. Mark the first checkbox with [x]. The optional second checkbox permits one model call through your authenticated Tirion CLI with the synthetic policy and failure. Keep that checkbox empty for offline testing. Use a new --plan path for another approval.
+
+```sh
+npm run specdrift -- start
+```
+
+Replace RUN_ID below with the printed identifier. Stop the worker with Ctrl+C during a trial to test recovery.
+
+```sh
+npm run specdrift -- resume --run RUN_ID
+npm run specdrift -- replay --run RUN_ID --scenario R-07-existing-member
+npm run specdrift -- report --run RUN_ID
+```
+
+Open runs/RUN_ID/index.html. Expand the existing member evidence and compare the first screenshots. The current build deliberately preserves a stale Pro permission. A valid candidate must keep unrelated Pro export working. Hold remains the correct verdict for the original build.
+
+Omega dispatches the plan, baseline, current, investigation, repair, verification and reporting steps. SQLite stores private checkpoints in .specdrift/. Keep that directory for replay. Inspect runs/RUN_ID/events.jsonl for timing. Only share reviewed synthetic evidence.
+
+## Boundaries
+
+The pilot uses fixed local fixture versions and approved adapters for R-03 and R-07. R-05 asks for clarification. It does not infer arbitrary app controls from prose. Only use synthetic data. The browser and local controller run on the host. Docker isolates the sample service. The repair adapter only accepts one policy expression. No remote change is applied.
+
+Tirion implemented the core workflow, fixture, runner and repair checks. Codex helped with planning, setup, the offline viewer, debugging and integration tests. The main SonarQube gate covers the worker, not the candidate. This pilot is not a six-hour qualification run.
+
+## Original Omega starter
+
 # Docks Nightshift
 
 This is an Omega starter for testing pull request combinations. Merge simulation is still under development.
