@@ -1,5 +1,6 @@
 import {readFileSync} from 'node:fs';
 import {hash} from './runner.js';
+import {inside} from './safe.js';
 import {createEventWorkflow,workflowEvent} from '@future-agi/omega-core';
 
 export const read = path => readFileSync(path,'utf8');
@@ -16,12 +17,14 @@ export const checks = {
   }
 };
 export const scrub = s => s.replace(/(?:bearer\s+|(?:password|token|secret|api[_-]?key|cookie)\s*[:=]\s*)[^\s]+|(?:sk-|ghp_|github_pat_)[\w-]+/gi,'[redacted]');
+// Markdown table separator such as `|---|:-:|`.
+const isTableRule = line => {const t=line.trim(); return t.length>1 && t.endsWith('|') && /^[-:| ]+$/.test(t);};
 export function extract(source) {
   const rows = new Map();
   let heading = '';
   source.split(/\r?\n/).forEach((line,i)=>{
     if (/^#+ /.test(line)) {heading=line; return;}
-    if (!line.trim() || /^\s*\|?[-:| ]+\|\s*$/.test(line)) return;
+    if (!line.trim() || isTableRule(line)) return;
     const quote = line.replace(/^\s*(?:>|[-*]|\|)\s*/, '').trim();
     const id = quote.match(/^R-\d+\b/)?.[0] ?? `U-${hash(quote).slice(0,10)}`;
     const row = rows.get(id) ?? {id,quote,citations:[],question:''};
@@ -32,7 +35,7 @@ export function extract(source) {
   return [...rows.values()];
 }
 export function snapshot(spec) {
-  const source = read(spec);
+  const source = read(inside(spec));
   const rows = extract(source);
   const supported = new Map(extract('# Workspace commitments\n\nR-03. An archived project disappears from active search.\n\nR-05. The dashboard should load quickly.\n\nR-07. When the owner downgrades from Pro to Free, the workspace must lose CSV export immediately. Existing projects must remain readable after sign-in.\n').map(row=>[row.id,row.quote]));
   for (const row of rows) {

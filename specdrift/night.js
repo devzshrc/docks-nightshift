@@ -13,6 +13,7 @@ import {checkout,context} from './github.js';
 import {execute,root} from './project.js';
 import {verdict} from './report.js';
 import {digest,scrub,workflow} from './contract.js';
+import {docker} from './safe.js';
 
 const exec = promisify(execFile);
 const HOUR = 3600e3;
@@ -311,7 +312,7 @@ function atomic(path,text) {
   renameSync(tmp,path);
 }
 async function imageDigest(image) {
-  try {return (await exec('docker',['image','inspect',image,'--format','{{.Id}}'],{timeout:10000})).stdout.trim();}
+  try {return (await exec(docker,['image','inspect',image,'--format','{{.Id}}'],{timeout:10000})).stdout.trim();}
   catch {throw Error(`Docker or local image unavailable: ${image}`);}
 }
 

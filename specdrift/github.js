@@ -80,9 +80,14 @@ export async function checkout(repo,ref='',dir) {
   }
 }
 
-const ignored = /^(?:\.|node_modules$|vendor$|third[-_]party$|dist$|build$|target$|coverage$|venv$|__pycache__$|out$|generated$|bower_components$)|(?:secret|credential|password|private[-_]?key|api[-_]?key|token|\.min\.|\.lock$|lock\.json$|^env\.)/i;
+const hidden = /^\./;
+const vendored = /^(?:node_modules|vendor|third[-_]party|dist|build|target|coverage|venv|__pycache__|out|generated|bower_components)$/i;
+const secretName = /secret|credential|password|private[-_]?key|api[-_]?key|token|\.min\./i;
+const lockfile = /(?:\.lock|lock\.json)$/i;
+const envFile = /^env\./i;
+const ignored = {test: name => hidden.test(name) || vendored.test(name) || secretName.test(name) || lockfile.test(name) || envFile.test(name)};
 const source = /\.(?:[cm]?[jt]sx?|py|rb|go|rs|java|kt|scala|cs|php|swift|c|cc|cpp|h|hpp|vue|svelte|html|css|sql|sh|exs?|dart|lua|graphql|proto|tsx|fs|clj|pl|r|hs|zig|mjs|md)$|^(?:package\.json|go\.mod|Cargo\.toml|pyproject\.toml|requirements\.txt|Gemfile|pom\.xml)$/i;
-const sensitive = /-----BEGIN [^\n]*PRIVATE KEY|(?:password|passwd|secret|token|api[_-]?key|authorization|database_url)[\w-]*['"]?\s*[:=]\s*\S|(?:gh[pousr]_|github_pat_|AKIA|sk-)[\w-]{12,}|:\/\/[^\s/]+:[^\s/]+@/i;
+const sensitive = /-----BEGIN [^\n]{0,40}PRIVATE KEY|(?:password|passwd|secret|token|api[_-]?key|authorization|database_url)[\w-]*['"]?\s*[:=]\s*\S|(?:gh[pousr]_|github_pat_|AKIA|sk-)[\w-]{12,}|:\/\/[^\s/:@]+:[^\s/@]+@/i;
 
 export function context(dir) {
   const files = [];

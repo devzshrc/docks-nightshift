@@ -2,6 +2,7 @@ import {readFileSync,writeFileSync} from 'node:fs'
 import {createHash} from 'node:crypto'
 import {join} from 'node:path'
 import {pathToFileURL} from 'node:url'
+import {inside} from '../specdrift/safe.js'
 const esc = value => String(typeof value==='object' && value ? JSON.stringify(value,null,2) : value ?? '—')
   .replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
 const tone = s => /^(fail(ed)?|regression|hold)$/i.test(s)?'bad':/^(pass(ed)?|verified)$/i.test(s)?'good':'unknown'
@@ -44,7 +45,7 @@ export function render(report){
  <p>${list.length} requirements · ${list.reduce((n,r)=>n+r.checks.length,0)} checks</p>
  <nav>${[['all','All'],['bad','Failed'],['unknown','Review'],['good','Passed']].map(([k,n])=>`<button data-filter="${k}" aria-pressed="${k==='all'}" ${k==='all'||list.some(r=>tone(r.status)===k)?'':'disabled'}>${n}</button>`).join('')}</nav>
  ${list.map((r,i)=>`<button class="item" data-tone="${tone(r.status)}" data-ref="item${i}" aria-pressed="${!i}">${mark(r.status)}<span><small>${esc(r.id)}</small>${esc(r.exclusion?r.quote.replace(/^R-\d+\. /,''):names[r.id]||r.quote)}</span></button>`).join('')}
- </aside><div class="content">${report.stale?'<p>Inputs changed. Run verification again.</p>':''}${list.map(requirement).join('')}
+ </aside><div class="content">${report.stale?'<p>Inputs changed. Run verification again.</p>':''}${list.map((r,i)=>requirement(r,i)).join('')}
  <details class="patch"><summary>Candidate patch <span>${esc(report.verification||'Not attempted')}</span></summary>
  <pre>${esc(report.patch||'No patch available')}</pre><p>SonarQube · ${esc(report.sonar)}</p></details></div></main>
  <script>
@@ -62,4 +63,4 @@ export function build(dir){
  const html=render(JSON.parse(readFileSync(join(dir,'report.json'),'utf8')))
  writeFileSync(join(dir,'index.html'),html)
 }
-if(process.argv[1] && import.meta.url===pathToFileURL(process.argv[1]).href)build(process.argv[2])
+if(process.argv[1] && import.meta.url===pathToFileURL(process.argv[1]).href)build(inside(process.argv[2]))
