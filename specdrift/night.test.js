@@ -50,6 +50,11 @@ test('rate limits are recognised through causes and Retry-After hints',()=>{
   assert.equal(rateLimited(Error('syntax error')),null);
 });
 
+test('Claude subscription limit messages are recognised but ordinary errors are not',()=>{
+  for (const m of ["You've hit your limit · resets 3pm","You've reached your usage limit",'5-hour limit reached ∙ resets 5pm','weekly limit reached']) assert.ok(rateLimited(Error(m)),m);
+  for (const m of ['file size limit','Requirements must be at most 32,000 characters']) assert.equal(rateLimited(Error(m)),null,m);
+});
+
 test('a rate limit waits and retries as long as it lasts and never throws',async()=>{
   const waits = [];
   let calls = 0;

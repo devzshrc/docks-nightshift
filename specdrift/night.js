@@ -20,7 +20,7 @@ const HOUR = 3600e3;
 export class Stopped extends Error {constructor(why='stopped'){super(why); this.name='Stopped';}}
 
 // ---------- model rate limits ----------
-const LIMITED = /\b429\b|rate[ _-]?limit|too many requests|overloaded|quota|usage limit|capacity|try again (?:in|later)/i;
+const LIMITED = /\b429\b|rate[ _-]?limit|too many requests|overloaded|quota|usage limit|hit your (?:\w+ )?limit|limit reached|capacity|try again (?:in|later)/i;
 function texts(error,seen=new Set()) {
   if (!error || seen.has(error)) return [];
   seen.add(error);
