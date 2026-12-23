@@ -44,7 +44,7 @@ export function teamCaller({provider,pause=sleep,signal,delays=[60e3,300e3],onWa
 
 /** Parses a JSON object reply, tolerating a Markdown fence or a sentence around it. Throws when there is none. */
 export function parseObject(text) {
-  const body = String(text).trim().replace(/^```(?:json)?\s*/,'').replace(/\s*```$/,'');
+  const body = String(text).trim().replace(/^```(?:json)?\s*/,'').replace(/(?<!\s)\s*```$/,'');
   for (const candidate of [body,body.slice(body.indexOf('{'),body.lastIndexOf('}')+1)]) {
     try {const value = JSON.parse(candidate); if (value && typeof value==='object' && !Array.isArray(value)) return value;} catch {/* try the next form */}
   }

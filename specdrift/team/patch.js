@@ -5,7 +5,7 @@ import {dirname,join,posix,resolve,sep} from 'node:path';
 import {createHash} from 'node:crypto';
 
 /** Checks and tests a specialist may never edit. */
-export const PROTECTED = /(?:^|\/)(?:checks?|tests?|__tests__|specs?)\/|\.(?:test|spec)\.[cm]?[jt]sx?$/i;
+export const PROTECTED = /(?:(?:^|\/)(?:checks?|tests?|__tests__|specs?)\/)|(?:\.(?:test|spec)\.[cm]?[jt]sx?$)/i;
 /** Database and schema files always need a person. */
 export const SCHEMA = /(?:^|\/)(?:db|database|migrations?)\/|\.sql$|(?:^|\/)schema[^/]*$/i;
 const LIMITS = {chars:20000,files:10};

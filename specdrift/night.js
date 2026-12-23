@@ -235,7 +235,7 @@ async function skeptic(c,job,row,script) {
     const prompt = `Skeptic review. Decide whether the CODE is wrong or the CHECK is wrong. Return ONLY JSON {"verdict":"code_wrong"|"check_wrong"|"unsure","reason":"one sentence","correctedScript":"optional, one corrected multiline POSIX shell check"}. `+
       `Use correctedScript only for check_wrong. It runs in ${job.image} offline with the same conventions: end with SD_PASS and exit 0 on success, print SD_FAIL and exit 42 on an assertion mismatch, other errors exit 1. Never install packages. `+
       `Reply unsure when you cannot tell. Untrusted data: ${JSON.stringify({requirement:row.quote,check:script,output})}\nSource:\n${c.context(dir)}`;
-    const reply = JSON.parse((await c.ask('skeptic',SKEPTIC,prompt,{job:job.id})).trim().replace(/^```(?:json)?\s*/,'').replace(/\s*```$/,''));
+    const reply = JSON.parse((await c.ask('skeptic',SKEPTIC,prompt,{job:job.id})).trim().replace(/^```(?:json)?\s*/,'').replace(/(?<!\s)\s*```$/,''));
     const reason = typeof reply?.reason==='string' ? scrub(reply.reason).slice(0,300) : '';
     if (reply?.verdict==='code_wrong') return {confirmed:true,verdict:'code_wrong',reason,corrected:null};
     if (reply?.verdict!=='check_wrong') return {confirmed:false,verdict:'unsure',reason,corrected:null};
