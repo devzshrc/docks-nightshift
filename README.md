@@ -10,6 +10,14 @@ Review the synthetic requirements and approve the checks. Tirion repair is optio
 
 Run `node web/smoke.mjs` with the server idle to test a real stop and resume with no repair request. This creates a sample run.
 
+## Assign work from a report
+
+Open a completed run and choose **Open report**. Select **Assign** beside a suggested follow-up, or **Assign task** for a custom task. Edit the description, choose a category, and type a name or select a previous assignee. Create separate tasks for different owners on the same finding. Suggestions use local rules and can be changed.
+
+Open **Tasks** to filter across runs by member, category or status. Use **Edit** to reassign a task or mark it in progress or done. The run link returns to the original requirement. Task status does not change verification results.
+
+The server saves assignments in `.specdrift/web/tasks.json` on this machine. Names are local labels. No invitations, notifications or remote tickets are sent. Standalone HTML exports omit workspace tasks.
+
 ## GitHub verification
 
 Sign in with `gh auth login`. Use `npm run web` and open http://127.0.0.1:4173/#setup. Paste a GitHub.com URL or owner/repo. Select a branch, tag or SHA and an optional baseline. Each ref resolves to a specific commit. Only test authorized repositories. Snapshots stay locally under .specdrift/web until removed.

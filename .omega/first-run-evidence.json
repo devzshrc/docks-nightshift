@@ -2,14 +2,33 @@
   "version": 1,
   "availableSecrets": [],
   "receipts": {
-    "workflowRun": false,
-    "evalResult": false,
-    "simulationResult": false,
+    "workflowRun": {
+      "passed": true,
+      "status": "complete",
+      "ref": "workflow_run_ed9d05db-4b5f-4251-8699-5ead36ed05e0",
+      "evidenceRef": "workflow_run_ed9d05db-4b5f-4251-8699-5ead36ed05e0",
+      "evidenceRefs": [
+        "workflow_run_ed9d05db-4b5f-4251-8699-5ead36ed05e0"
+      ]
+    },
+    "evalResult": {
+      "passed": true,
+      "status": "complete",
+      "ref": ".omega/eval-result.json",
+      "evidenceRef": ".omega/eval-result.json",
+      "evidenceRefs": [
+        ".omega/eval-result.json"
+      ]
+    },
+    "simulationResult": {
+      "passed": true,
+      "status": "complete",
+      "ref": ".omega/simulation-result.json",
+      "evidenceRef": ".omega/simulation-result.json",
+      "evidenceRefs": [
+        ".omega/simulation-result.json"
+      ]
+    },
     "release": false
-  },
-  "notes": [
-    "Store receipt refs only; never store secret values here.",
-    "Set availableSecrets to env var names only after credential availability is verified.",
-    "Receipts may be booleans, string refs, or objects with status/ref/evidenceRefs."
-  ]
+  }
 }

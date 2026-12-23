@@ -1,3 +1,5 @@
+import {render} from '../scripts/viewer.mjs';
+import {taskStore} from './task-store.mjs';
 import {prepare} from '../specdrift/project.js';
 import {createServer} from 'node:http';
 import {execFile,spawn} from 'node:child_process';
@@ -14,11 +16,14 @@ process.chdir(import.meta.dirname + '/..');
 const host = '127.0.0.1', port = Number(process.env.PORT ?? 4173);
 const uuid = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/;
 const files = new Map([['/','index.html'],['/index.html','index.html'],['/app.js','app.js'],['/style.css','style.css']]);
+for(const name of ['tasks.js','tasks.css','task-model.js']) files.set('/'+name,name);
+files.set('/tasks','tasks.html');
 const storage = '.specdrift/web';
 mkdirSync(storage,{recursive:true,mode:0o700});
 const write = (path,text)=>writeFileSync(within('.specdrift',path),text,{mode:0o600,flag:'wx'});
 const json = path=>existsSync(path) ? JSON.parse(read(path)) : null;
 function fail(status,message) { throw Object.assign(Error(message),{status}); }
+const tasks=taskStore(storage+'/tasks.json',id=>json('runs/'+id+'/report.json'));
 let job;
 
 async function setup() {
@@ -87,6 +92,7 @@ function launch(args,{name,started=new Date().toISOString()},entry='specdrift/cl
 }
 
 async function action(path,body) {
+  if (path==='/api/tasks') return tasks.save(body);
   if (path==='/api/plan') {
     if(!body.repo)return plan(body)
     try{return await prepare(body)}catch(e){fail(422,scrub(e.message).slice(0,280))}
@@ -167,6 +173,7 @@ const server = createServer(async (req,res)=>{
     if (method==='POST') return send(await action(path,await payload(req)));
     if (method!=='GET') fail(405,'Method not allowed');
     if (files.has(path)) return serve(`web/${files.get(path)}`);
+    if (path==='/api/tasks') return send(tasks.list());
     if (path==='/api/setup') return send(await setup());
     if (path==='/api/runs') {
       const ids = existsSync('runs') ? readdirSync('runs',{withFileTypes:true}).filter(e=>e.isDirectory() && uuid.test(e.name)) : [];
@@ -174,7 +181,12 @@ const server = createServer(async (req,res)=>{
     }
     const match = path.match(/^\/(api\/runs|reports)\/([^/]+)$/);
     if (!match || !uuid.test(match[2])) fail(404,'Not found');
-    if (match[1]==='reports') return serve(`runs/${match[2]}/index.html`);
+    if (match[1]==='reports') {
+      const report=json('runs/'+match[2]+'/report.json');
+      if(!report) fail(404,'Report not found');
+      res.setHeader('Content-Type','text/html; charset=utf-8');
+      return res.end(render(report,true));
+    }
     send(run(match[2],true));
   } catch(error) {
     const status = error.status ?? (error.code==='ENOENT'?404:500);

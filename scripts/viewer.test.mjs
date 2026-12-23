@@ -15,6 +15,7 @@ test('offline report preserves failure and renders untrusted evidence as text',a
  assert.equal(await page.evaluate(()=>window.leak),undefined)
  assert.equal(await page.evaluate(()=>document.body.scrollWidth),390)
  await page.locator('article:visible .trial > summary').first().click()
+ await page.getByText("Replay command and raw evidence").click()
  assert.equal((await page.locator('article pre').innerText()).trim().endsWith(injection),true)
  await page.getByRole('button',{name:/Review/}).click()
  assert.equal(await page.locator('article:visible h2').innerText(),'Fast?')
