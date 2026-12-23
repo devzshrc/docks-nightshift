@@ -5,11 +5,12 @@ import { once } from 'node:events';
 import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { chromium } from 'playwright';
+import { docker } from './safe.js';
 
 export const hash = data => createHash('sha256').update(data).digest('hex');
 export const bundle = (server, policy) => server.replace("import { canExport } from './current.js';", () => policy);
 export function container(image, source) {
-  return spawn('docker', ['run', '--pull=never', '--rm', '-i', '--network=none', '--read-only',
+  return spawn(docker, ['run', '--pull=never', '--rm', '-i', '--network=none', '--read-only',
     '--cap-drop=ALL', '--security-opt=no-new-privileges', '--user=1000:1000', '--pids-limit=32',
     '--memory=128m', '--cpus=1', '--log-driver=none', image, 'node', '--input-type=module',
     '-e', source, '--', 'sample', '--stdio'], { timeout: 60000, stdio: ['pipe','pipe','ignore'] });

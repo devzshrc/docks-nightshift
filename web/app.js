@@ -4,15 +4,39 @@ const esc=s=>String(s??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replac
 const stamp=v=>new Date(v).toLocaleString(undefined,{month:'short',day:'numeric',hour:'numeric',minute:'2-digit',second:'2-digit'})
 const short=id=>esc(id?.slice(0,8))
 let timer,epoch=0,plan,draft,filter=''
+// DOM builders: untrusted values only ever become text nodes or plain attributes.
+const PROPS=new Set(['id','value','hidden','checked','type','required','href','disabled','target'])
+const keep=k=>k!=null&&k!==false
+const h=(tag,attrs={},...kids)=>{
+ const e=document.createElement(tag)
+ for(const [k,v] of Object.entries(attrs)){
+ if(k==='class')e.className=v
+ else if(PROPS.has(k))e[k]=v
+ else e.setAttribute(k,v)
+ }
+ e.append(...kids.flat().filter(keep))
+ return e
+}
+const put=(el,...kids)=>el.replaceChildren(...kids.flat().filter(keep))
+const pillTone=s=>({running:'live',completed:'pass',Passed:'pass',Failed:'fail',Hold:'fail',error:'fail'})[s]||'other'
+const pillEl=s=>h('span',{class:'pill '+pillTone(s)},h('i'),String(s??''))
 function warn(e){const box=$('[role=alert]');box.hidden=!e;box.textContent=e?.message||''}
+const uuid=/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/
+const endpoints={setup:'/api/setup',plan:'/api/plan',start:'/api/start',stop:'/api/stop',resume:'/api/resume',runs:'/api/runs'}
+// Same-origin API URLs are built only from fixed endpoints plus a validated run ID.
+function endpoint(path){
+ const [name,id,...extra]=path.split('/')
+ if(!Object.hasOwn(endpoints,name)||extra.length||(id!==undefined&&(name!=='runs'||!uuid.test(id))))throw Error('Invalid request')
+ return id?endpoints.runs+'/'+id:endpoints[name]
+}
 async function api(path,data){
- const r=await fetch('/api/'+path,data?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)}:{cache:'no-store'})
+ const r=await fetch(endpoint(path),data?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)}:{cache:'no-store'})
  const value=await r.json()
  if(!r.ok)throw Error(value.error||'Request failed')
  return value
 }
 function pill(s){
- const tone=({running:'live',completed:'pass',Passed:'pass',Failed:'fail',Hold:'fail',error:'fail'})[s]||'other'
+ const tone=pillTone(s)
  return `<span class="pill ${tone}"><i></i>${esc(s)}</span>`
 }
 function runList(runs){
@@ -29,29 +53,32 @@ function runList(runs){
  $('input').oninput=match;$('select').onchange=match;match()
 }
 function setup(s){
- main.innerHTML=`<a href="#runs">← Runs</a><h1>Set up verification</h1><div class="grid"><form>
- <label>Project type<select id="mode"><option value="sample">Workspace sample</option><option value="github">GitHub repository</option></select></label>
- <div id="git" hidden>
- <label>GitHub repository<input id="repo" placeholder="owner/repository or https://github.com/owner/repository"></label>
- <div class="refs"><label>Current ref<input id="head" placeholder="Default branch"></label><label>Baseline ref<input id="base" placeholder="Optional branch, tag or SHA"></label></div>
- <label>Local Docker image<input id="image" list="images" value="node:24-alpine"></label><datalist id="images"><option>node:24-alpine</option><option>python:3.12-alpine</option></datalist>
- <label class="choice"><input id="ai" type="checkbox">Send selected source files and the PRD to Tirion to draft checks. Review repository permissions first.</label>
- </div>
- <label>Project name<input id="name" required maxlength="60" value="${esc(draft?.name??'Team workspace')}"></label>
- <div class="top"><label for="source">Product requirements</label><label class="link">Import Markdown<input type="file" accept=".md,.txt" id="file"></label></div>
- <textarea id="source" required maxlength="32000" spellcheck="false">${esc(draft?.source??s.source)}</textarea>
- <p id="hint">Use synthetic data. This pilot tests the sample app’s archive and downgrade flows. Other requirements stay visible for review.</p>
- <button class="primary">Review checks →</button></form>
- <aside id="env"><h3>Test environment</h3><p>Workspace sample · Chromium</p>
- ${[['Docker',s.docker],['Browser',s.browser]].map(([k,v])=>`<div class="line">${k}${pill(v?'Passed':'Unavailable')}</div>`).join('')}
- <h3>Compare builds</h3><div class="line">Baseline<code>${short(s.baseline)}</code></div><div class="line">Current<code>${short(s.current)}</code></div>
- <p>Each trial starts with fresh sessions and isolated sample data.</p></aside></div>`
- const sampleInfo=$('#env').innerHTML
- const hint=$('#hint').textContent
+ const field=(text,input,cls)=>h('label',cls?{class:cls}:{},text,input)
+ const sampleInfo=[h('h3',{},'Test environment'),h('p',{},'Workspace sample · Chromium'),
+ ...[['Docker',s.docker],['Browser',s.browser]].map(([k,v])=>h('div',{class:'line'},k,pillEl(v?'Passed':'Unavailable'))),
+ h('h3',{},'Compare builds'),h('div',{class:'line'},'Baseline',h('code',{},s.baseline?.slice(0,8))),h('div',{class:'line'},'Current',h('code',{},s.current?.slice(0,8))),
+ h('p',{},'Each trial starts with fresh sessions and isolated sample data.')]
+ const repoInfo=[h('h3',{},'Repository checks'),h('p',{},'Uses your local GitHub CLI access. Only use repositories you have permission to test.'),h('h3',{},'Isolated execution'),h('p',{},'Checks run without network access. Choose a trusted local image with your runtime and dependencies installed. Each check runs twice per revision.')]
+ const hint='Use synthetic data. This pilot tests the sample app’s archive and downgrade flows. Other requirements stay visible for review.'
+ put(main,h('a',{href:'#runs'},'← Runs'),h('h1',{},'Set up verification'),h('div',{class:'grid'},
+ h('form',{},
+ field('Project type',h('select',{id:'mode'},h('option',{value:'sample'},'Workspace sample'),h('option',{value:'github'},'GitHub repository'))),
+ h('div',{id:'git',hidden:true},
+ field('GitHub repository',h('input',{id:'repo',placeholder:'owner/repository or https://github.com/owner/repository'})),
+ h('div',{class:'refs'},field('Current ref',h('input',{id:'head',placeholder:'Default branch'})),field('Baseline ref',h('input',{id:'base',placeholder:'Optional branch, tag or SHA'}))),
+ field('Local Docker image',h('input',{id:'image',list:'images',value:'node:24-alpine'})),
+ h('datalist',{id:'images'},h('option',{},'node:24-alpine'),h('option',{},'python:3.12-alpine')),
+ h('label',{class:'choice'},h('input',{id:'ai',type:'checkbox'}),'Send selected source files and the PRD to Tirion to draft checks. Review repository permissions first.')),
+ field('Project name',h('input',{id:'name',required:true,maxlength:'60',value:draft?.name??'Team workspace'})),
+ h('div',{class:'top'},h('label',{for:'source'},'Product requirements'),field('Import Markdown',h('input',{type:'file',accept:'.md,.txt',id:'file'}),'link')),
+ h('textarea',{id:'source',required:true,maxlength:'32000',spellcheck:'false',value:draft?.source??s.source}),
+ h('p',{id:'hint'},hint),
+ h('button',{class:'primary'},'Review checks →')),
+ h('aside',{id:'env'},sampleInfo)))
  $('#mode').onchange=()=>{
  const git=$('#mode').value==='github'
  $('#git').hidden=!git;$('#repo').required=git
- $('#env').innerHTML=git?'<h3>Repository checks</h3><p>Uses your local GitHub CLI access. Only use repositories you have permission to test.</p><h3>Isolated execution</h3><p>Checks run without network access. Choose a trusted local image with your runtime and dependencies installed. Each check runs twice per revision.</p>':sampleInfo
+ put($('#env'),git?repoInfo:sampleInfo)
  $('#hint').textContent=git?'Paste text or import Markdown. Each nonempty line appears for review. Avoid secrets.':hint
  if(git){$('#source').value='';$('#name').value=''}
  if(!git){$('#source').value=s.source;$('#name').value='Team workspace'}
@@ -97,17 +124,23 @@ function monitor(r){
  const progress=events.findLast(e=>e.stage==='checkpoint'),last=events.at(-1), checkpoint=events.findLast(e=>e.status==='completed')
  const sec=Math.max(0,Math.floor(((live?Date.now():Date.parse(last?.timestamp||r.started))-Date.parse(r.started))/1000))
  const control=live?'Stop':r.status==='completed'?null:'Resume'
- const controls=`${control?'<button id="toggle">'+control+'</button>':''}${doc?'<a class="primary" href="/reports/'+r.id+'">Open report ↗</a>':''}`
- if(!$('#monitor'))main.innerHTML=`<a href="#runs">← Runs</a><div id="monitor" class="top"><h1>${esc(r.name)}</h1><div id="controls"></div></div><div id="snapshot"></div><div class="grid"><div><h3>Activity</h3><div id="events"></div></div><aside id="findings"></aside></div>`
+ const controls=[control?h('button',{id:'toggle'},control):null,doc?h('a',{class:'primary',href:'/reports/'+encodeURIComponent(r.id)},'Open report ↗'):null]
+ if(!$('#monitor'))put(main,h('a',{href:'#runs'},'← Runs'),h('div',{id:'monitor',class:'top'},h('h1',{},r.name),h('div',{id:'controls'})),h('div',{id:'snapshot'}),h('div',{class:'grid'},h('div',{},h('h3',{},'Activity'),h('div',{id:'events'})),h('aside',{id:'findings'})))
  if($('#controls').dataset.key!==r.status+!!doc){
- $('#controls').dataset.key=r.status+!!doc;$('#controls').innerHTML=controls
+ $('#controls').dataset.key=r.status+!!doc;put($('#controls'),controls)
  if(control)$('#toggle').onclick=e=>action(e.target,async()=>{await api(control.toLowerCase(),{id:r.id});await route()})
  }
- $('#snapshot').innerHTML=`<div class="banner">${pill(r.status)}<span>Run ${short(r.id)}</span><span>${Math.floor(sec/60)}m ${sec%60}s</span><b>${finished.size} completed trials</b></div>${live&&progress?'<progress aria-label="Trial progress" value="'+progress.completed+'" max="'+(progress.completed+progress.remaining)+'"></progress>':''}${r.error?'<p>'+esc(r.error)+'</p>':''}`
- $('#events').innerHTML=events.slice(-100).reverse().map(e=>`<div class="event"><time>${new Date(e.timestamp).toLocaleTimeString()}</time><span><b>${esc(e.stage)}</b> · ${esc(e.status)}${e.build?`<small>${esc(e.requirement)} · ${esc(e.build)} · Attempt ${esc(e.attempt)}</small>`:''}</span></div>`).join('')||'<p>Preparing the workspace…</p>'
- $('#findings').innerHTML=`<h3>${live?'Live findings':esc(r.recommendation||'Run details')}</h3>${(doc?.requirements||[]).map(q=>`<div class="line">${esc(q.id)} ${pill(q.status)}</div>`).join('')}
- <h3>Last completed trial</h3><p>${checkpoint?esc(checkpoint.requirement)+' · '+esc(checkpoint.build)+'<br>'+stamp(checkpoint.timestamp):'None yet'}</p>
- <h3>Candidate repair</h3><p>${esc(doc?.verification||'Pending')}</p><a class="link" href="/api/runs/${r.id}" target="_blank">View run JSON ↗</a>`
+ put($('#snapshot'),h('div',{class:'banner'},pillEl(r.status),h('span',{},'Run '+(r.id?.slice(0,8)??'')),h('span',{},`${Math.floor(sec/60)}m ${sec%60}s`),h('b',{},`${finished.size} completed trials`)),
+ live&&progress?h('progress',{'aria-label':'Trial progress',value:Number(progress.completed),max:Number(progress.completed)+Number(progress.remaining)}):null,
+ r.error?h('p',{},r.error):null)
+ const rows=events.slice(-100).reverse().map(e=>h('div',{class:'event'},h('time',{},new Date(e.timestamp).toLocaleTimeString()),h('span',{},h('b',{},e.stage),` · ${e.status}`,e.build?h('small',{},`${e.requirement} · ${e.build} · Attempt ${e.attempt}`):null)))
+ put($('#events'),rows.length?rows:h('p',{},'Preparing the workspace…'))
+ put($('#findings'),h('h3',{},live?'Live findings':r.recommendation||'Run details'),
+ (doc?.requirements||[]).map(q=>h('div',{class:'line'},q.id+' ',pillEl(q.status))),
+ h('h3',{},'Last completed trial'),
+ h('p',{},checkpoint?[`${checkpoint.requirement} · ${checkpoint.build}`,h('br'),stamp(checkpoint.timestamp)]:'None yet'),
+ h('h3',{},'Candidate repair'),h('p',{},doc?.verification||'Pending'),
+ h('a',{class:'link',href:'/api/runs/'+encodeURIComponent(r.id),target:'_blank',rel:'noopener'},'View run JSON ↗'))
 }
 async function route(){
  const key=++epoch;clearTimeout(timer);warn()
@@ -117,7 +150,7 @@ async function route(){
  if(view==='review')return review()
  async function refresh(){
  try{
- const data=await api(view==='setup'?'setup':view==='run'?'runs/'+encodeURIComponent(id):'runs')
+ let data=await api(view==='setup'?'setup':view==='run'?'runs/'+encodeURIComponent(id):'runs')
  if(key!==epoch)return
  if(view==='run'){monitor(data);if(data.status==='running')timer=setTimeout(refresh,750)}
  else if(view==='setup')setup(data)
@@ -142,7 +175,7 @@ async function route(){
  await refresh()
 }
 window.onhashchange=route
-route()
+route().catch(warn)
 
 function reviewGit(){
  main.innerHTML=`<a href="#setup">← Edit setup</a><h1>Review repository checks</h1><div class="grid"><div>

@@ -14,6 +14,9 @@ dist/
 approved.md
 .specdrift-pilot.md
 runs/*/
+runs/night.jsonl
+runs/morning-report.md
+night-queue.jsonl
 
 .specdrift-*.md
 web/*.png

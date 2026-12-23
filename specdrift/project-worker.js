@@ -5,7 +5,8 @@ import {execute} from './project.js'
 import {verdict} from './report.js'
 import {build} from '../scripts/viewer.mjs'
 import {DatabaseSync} from 'node:sqlite'
-const id=process.argv[2]||randomUUID(),dir='.specdrift/'+id,out='runs/'+id
+import {runId,within} from './safe.js'
+const id=process.argv[2]?runId(process.argv[2]):randomUUID(),dir=within('.specdrift','.specdrift/'+id),out=within('runs','runs/'+id)
 const plan=JSON.parse(readFileSync(dir+'/project.json','utf8'))
 const db=new DatabaseSync(dir+'/lease.sqlite')
 db.exec('BEGIN EXCLUSIVE')

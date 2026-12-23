@@ -8,10 +8,11 @@ import {hash,bundle,container,trial} from './runner.js';
 import {propose} from './repair.js';
 import {build as buildViewer} from '../scripts/viewer.mjs';
 import {report} from './report.js';
+import {docker,inside} from './safe.js';
 
 const [command,...args] = process.argv.slice(2);
 const {values:opt} = parseArgs({args,options:Object.fromEntries(['spec','plan','run','scenario','base','head','profile','build'].map(k=>[k,{type:'string'}]))});
-const planPath = opt.plan ?? 'approved.md';
+const planPath = inside(opt.plan ?? 'approved.md');
 const mkdir = path => mkdirSync(path,{recursive:true,mode:0o700});
 function atomic(path,value) {
   const tmp = `${path}.${randomUUID()}`;
@@ -19,13 +20,13 @@ function atomic(path,value) {
   renameSync(tmp,path);
 }
 function image(name) {
-  try {return execFileSync('docker',['image','inspect',name,'--format','{{.Id}}'],{encoding:'utf8',timeout:10000,stdio:['ignore','pipe','ignore']}).trim();}
+  try {return execFileSync(docker,['image','inspect',name,'--format','{{.Id}}'],{encoding:'utf8',timeout:10000,stdio:['ignore','pipe','ignore']}).trim();}
   catch {throw Error(`Docker or local image unavailable: ${name}`);}
 }
 async function main() {
   if (opt.profile && !['workspace','workspace.json'].includes(opt.profile)) throw Error('Only the built-in workspace profile is supported');
   if (command==='plan') {
-    return workflow({analyst:()=>snapshot(opt.spec??'specdrift/product.md'),planner:pin=>{
+    return workflow({analyst:()=>snapshot(inside(opt.spec??'specdrift/product.md')),planner:pin=>{
       writeFileSync(planPath,markdown(pin),{flag:'wx',mode:0o600});
       console.log(`Review ${planPath}, mark approvals [x], then npm run specdrift -- start --plan ${planPath}`);
     }});

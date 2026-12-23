@@ -8,6 +8,7 @@ import {promisify} from 'node:util';
 import {chromium} from 'playwright';
 import {approve,checks,markdown,read,scrub,snapshot} from '../specdrift/contract.js';
 import {hash} from '../specdrift/runner.js';
+import {docker as dockerBin,runId,within} from '../specdrift/safe.js';
 
 process.chdir(import.meta.dirname + '/..');
 const host = '127.0.0.1', port = Number(process.env.PORT ?? 4173);
@@ -15,14 +16,14 @@ const uuid = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/;
 const files = new Map([['/','index.html'],['/index.html','index.html'],['/app.js','app.js'],['/style.css','style.css']]);
 const storage = '.specdrift/web';
 mkdirSync(storage,{recursive:true,mode:0o700});
-const write = (path,text)=>writeFileSync(path,text,{mode:0o600,flag:'wx'});
+const write = (path,text)=>writeFileSync(within('.specdrift',path),text,{mode:0o600,flag:'wx'});
 const json = path=>existsSync(path) ? JSON.parse(read(path)) : null;
 function fail(status,message) { throw Object.assign(Error(message),{status}); }
 let job;
 
 async function setup() {
   const pin = snapshot('specdrift/product.md');
-  const docker = await promisify(execFile)('docker',['image','inspect','node:24-alpine','--format','{{.Id}}'],{timeout:3000}).then(()=>true,()=>false);
+  const docker = await promisify(execFile)(dockerBin,['image','inspect','node:24-alpine','--format','{{.Id}}'],{timeout:3000}).then(()=>true,()=>false);
   return {source:pin.source,docker,browser:existsSync(chromium.executablePath()),
     baseline:hash(pin.server+pin.baseline),current:hash(pin.server+pin.current)};
 }
@@ -60,7 +61,7 @@ function launch(args,{name,started=new Date().toISOString()},entry='specdrift/cl
   child.stderr.on('data',chunk=>{stderr=(stderr+chunk).slice(-4096);});
   child.on('error',error=>{stderr=error.message;});
   function save(status,error='') {
-    const path = `${storage}/${active.id}.json`, tmp = `${path}.${randomUUID()}`;
+    const path = within(storage,`${storage}/${runId(active.id)}.json`), tmp = `${path}.${randomUUID()}`;
     write(tmp,JSON.stringify({name,started,status,error}));
     renameSync(tmp,path);
   }
