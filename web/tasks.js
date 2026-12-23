@@ -20,7 +20,7 @@ async function request(task){
   if(!response.ok)throw Error(data.error||'Could not load tasks.')
   tasks=data
 }
-function members(){return [...new Set(tasks.map(t=>t.owner))].sort()}
+function members(){return [...new Set(tasks.map(t=>t.owner))].sort((a,b)=>a.localeCompare(b))}
 function options(select,values,all){
   const current=select.value
   select.replaceChildren(...values.map(v=>new Option(v,v)))
@@ -131,6 +131,6 @@ async function refresh(){
   try{await request();draw();error.textContent=''}
   catch(err){error.textContent='Tasks unavailable. '+err.message}
 }
-window.addEventListener('pageshow',e=>{if(e.persisted)refresh()})
-window.addEventListener('focus',()=>{if(!document.querySelector('.task-dialog'))refresh()})
-refresh()
+window.addEventListener('pageshow',e=>{if(e.persisted)void refresh()})
+window.addEventListener('focus',()=>{if(!document.querySelector('.task-dialog'))void refresh()})
+await refresh()
