@@ -1,3 +1,59 @@
+# NightShift
+
+AI agents test your software and sort incidents at night. In the morning, a person decides what to do. No agent pushes or deploys.
+
+NightShift builds on SpecDrift, the requirement checker that this README describes further down.
+
+## What the agents do
+
+**Night loop** (`npm run night`) works through a queue of repositories:
+
+1. The analyst writes a check for each written requirement.
+2. Each check runs in a Docker sandbox with no network.
+3. The skeptic examines each failure, because the check can be wrong. A disputed failure goes to a person.
+4. The triage agent suggests what to look at first.
+5. With `--rounds`, the explorer proposes new edge cases for the next round.
+
+**Incident team** (`npm run shift`) handles mock alerts, user reports and a code push for a demo shop. Details are in [Night shift incident team](#night-shift-incident-team).
+
+Agents run on the Omega runtime and call models through the Tirion CLI with tools disabled. Omega also orders the steps of each night job. Each finished step is saved in SQLite. SonarQube Cloud is the quality gate on this code. The agents do not call it.
+
+## Run the night loop
+
+You need Node 24, a running Docker engine, a signed-in GitHub CLI (`gh auth login`) and a signed-in Tirion CLI.
+
+```sh
+npm ci
+docker pull node:24-alpine
+echo '{"repo":"devzshrc/docks-nightshift","ref":"main","requirements":"night-requirements.md"}' > night-queue.jsonl
+npm run night -- --rounds --pause 600 --hours 7
+```
+
+To use a Claude subscription, set `TIRION_BUILD_PROVIDER_PROFILE=claude_code` first.
+
+The report is in `runs/morning-report.md`, and the log is in `runs/night.jsonl`.
+
+| Option | Meaning |
+|---|---|
+| `--hours N` | Stop after N hours (default 8) |
+| `--rounds` | Explore new edge cases in rounds |
+| `--pause N` | Seconds of rest between rounds (default 600) |
+| `--state DIR` | Folder for saved steps (default `.specdrift/night`) |
+| `--model echo` | No model calls. Use it only to test the setup |
+
+At a model usage limit, the loop waits and tries again.
+
+## Pull the plug
+
+Kill the process during a trial, then run the same command again:
+
+```sh
+pkill -9 -f "specdrift/night.js"
+npm run night -- --rounds --pause 600 --hours 7
+```
+
+The log shows `job resumed`. Finished steps do not run again. A step that was in progress runs again.
+
 # SpecDrift
 
 Compare an approved Markdown requirement with two versions of a synthetic workspace app. Inspect the real Chromium export and verify a proposed policy change separately.
