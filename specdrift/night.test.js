@@ -50,6 +50,11 @@ test('rate limits are recognised through causes and Retry-After hints',()=>{
   assert.equal(rateLimited(Error('syntax error')),null);
 });
 
+test('Claude subscription limit messages are recognised but ordinary errors are not',()=>{
+  for (const m of ["You've hit your limit · resets 3pm","You've reached your usage limit",'5-hour limit reached ∙ resets 5pm','weekly limit reached']) assert.ok(rateLimited(Error(m)),m);
+  for (const m of ['file size limit','Requirements must be at most 32,000 characters']) assert.equal(rateLimited(Error(m)),null,m);
+});
+
 test('a rate limit waits and retries as long as it lasts and never throws',async()=>{
   const waits = [];
   let calls = 0;
@@ -86,7 +91,7 @@ test('full job: checks run twice, steps are logged, report separates passed, fai
   assert.deepEqual(calls,[{repo:'octo/demo',ref:'main'}]);
   const log = lines(`${dir}/runs/night.jsonl`);
   assert.ok(log.every(l=>!Number.isNaN(Date.parse(l.timestamp))));
-  assert.deepEqual(log.map(l=>l.step),['job','resolve','plan',...Array(6).fill('trial'),'check','triage','job']);
+  assert.deepEqual(log.map(l=>l.step),['job','resolve','plan',...Array(6).fill('trial'),'check','review','skeptic','triage','job']);
   assert.equal(log.filter(l=>l.step==='trial').length,6);
   const report = readFileSync(`${dir}/runs/morning-report.md`,'utf8');
   assert.match(report,/## Passed \(1\)\n\n- \*\*octo\/demo@main \(aaaaaaa\)\*\* L1: pass one/);
@@ -233,6 +238,107 @@ test('kill -9 mid-run: the next run continues from the last checkpoint',t=>{
   assert.equal(JSON.parse(resumed.stdout.trim().split('\n').at(-1)).finished,1);
   assert.equal(log[0].step,'job');
   assert.equal(SHA.length,40);
+});
+
+// ---------- skeptic review ----------
+const reportOf = dir => readFileSync(`${dir}/runs/morning-report.md`,'utf8');
+
+test('skeptic: a corrected check that passes is disputed with both outputs, never Passed',async t=>{
+  const dir = workdir(t,['fail two']);
+  const executed = [], asked = [];
+  const provider = fakeProvider({onCall:(name,input)=>asked.push({name,input}),
+    skeptic:()=>({verdict:'check_wrong',reason:'The expected string is double-escaped.',correctedScript:'PASS'})});
+  const summary = await runNight(options(dir,{provider,execute:fakeExecute({onCall:(build,script)=>executed.push(script)})}));
+  assert.deepEqual(executed,['FAIL','FAIL','PASS','PASS'],'the corrected check runs twice after the original two trials');
+  assert.equal(summary.failed,0);
+  assert.equal(summary.needsPerson,1);
+  const review = asked.filter(a=>a.name==='skeptic');
+  assert.equal(review.length,1);
+  // The skeptic gets the requirement, the check script, the output and the source, all inside one untrusted data object.
+  assert.match(review[0].input,/"requirement":"fail two","check":"FAIL","output":"expected 200, got 403/);
+  assert.match(review[0].input,/untrusted data/i);
+  const report = reportOf(dir);
+  assert.match(report,/## Failed \(0\)\n\n_None\._/);
+  assert.match(report,/## Passed \(0\)/);
+  assert.match(report,/## Needs a person \(1\)[\s\S]*L1: fail two — Disputed finding[\s\S]*Original output: expected 200, got 403[\s\S]*Corrected check run 1 \(Pass\): SD_PASS[\s\S]*Corrected check run 2 \(Pass\): SD_PASS/);
+  assert.match(report,/## Decide this morning\n\n1\. .*L1: fail two — disputed finding/);
+  const log = lines(`${dir}/runs/night.jsonl`);
+  assert.deepEqual(log.filter(l=>l.step==='review').map(l=>l.status),['disputed']);
+});
+
+for (const [name,reply,runs,failed,needsPerson] of [
+  ['the code is wrong',{verdict:'code_wrong',reason:'real'},0,1,0],
+  ['the skeptic is unsure',{verdict:'unsure',reason:'cannot tell'},0,0,1],
+  ['the check is wrong but no correction is offered',{verdict:'check_wrong',reason:'bad check'},0,0,1],
+  ['the corrected check fails the same way twice',{verdict:'check_wrong',reason:'bad check',correctedScript:'FAIL'},2,1,0],
+  ['the reply is not JSON','I think it is fine',0,0,1],
+  ['the verdict is unknown',{verdict:'maybe'},0,0,1]
+]) test(`skeptic: ${name}`,async t=>{
+  const dir = workdir(t,['fail two']);
+  const executed = [];
+  const summary = await runNight(options(dir,{provider:fakeProvider({skeptic:()=>reply}),execute:fakeExecute({onCall:(build,script)=>executed.push(script)})}));
+  assert.equal(executed.length,2+runs);
+  assert.equal(summary.failed,failed);
+  assert.equal(summary.needsPerson,needsPerson);
+  assert.match(reportOf(dir),new RegExp(`## Passed \\(0\\)`),'a failure is never turned into Passed');
+  assert.match(reportOf(dir),new RegExp(`## Failed \\(${failed}\\)`));
+});
+
+test('skeptic: finished reviews are checkpointed; an interrupted review is not saved',async t=>{
+  const dir = workdir(t,['fail one','fail two']);
+  const stop = new AbortController(), asked = [];
+  let n = 0;
+  const reply = {verdict:'code_wrong',reason:'real'};
+  const first = await runNight(options(dir,{signal:stop.signal,
+    provider:fakeProvider({onCall:name=>asked.push(name),skeptic:()=>{if (++n===2) stop.abort(); return reply;}})}));
+  assert.equal(first.stopReason,'interrupted');
+  assert.equal(first.finished,0);
+  assert.equal(asked.filter(name=>name==='skeptic').length,2);
+  const second = [];
+  const two = await runNight(options(dir,{provider:fakeProvider({onCall:name=>second.push(name),skeptic:()=>reply})}));
+  assert.equal(second.filter(name=>name==='skeptic').length,1,'only the interrupted review runs again');
+  assert.equal(two.finished,1);
+  assert.equal(two.failed,2);
+  assert.equal(lines(`${dir}/runs/night.jsonl`).filter(l=>l.step==='review').length,2);
+});
+
+test('skeptic: an interrupt during the corrected check is not saved; the restart reviews again',async t=>{
+  const dir = workdir(t,['fail two']);
+  const stop = new AbortController(), asked = [];
+  const inner = fakeExecute();
+  const provider = () => fakeProvider({onCall:name=>asked.push(name),skeptic:()=>({verdict:'check_wrong',reason:'bad check',correctedScript:'PASS'})});
+  const first = await runNight(options(dir,{signal:stop.signal,provider:provider(),
+    execute:async(target,build,script)=>{if (script!=='PASS') return inner(target,build,script); stop.abort(); return {status:'Blocked',observed:'Runner unavailable or timed out'};}}));
+  assert.equal(first.stopReason,'interrupted');
+  assert.equal(first.finished,0);
+  const two = await runNight(options(dir,{provider:provider()}));
+  assert.equal(asked.filter(name=>name==='skeptic').length,2);
+  assert.equal(two.finished,1);
+  assert.equal(two.needsPerson,1);
+  assert.match(reportOf(dir),/Corrected check run 2 \(Pass\)/);
+});
+
+test('morning report: at most 3 decisions, confirmed before disputed, counts, then the Passed list cut to 160 characters',async t=>{
+  const dir = workdir(t,['fail one','fail two','fail three','fail four','pass five '+'x'.repeat(200)]);
+  const skeptic = ({input}) => /"requirement":"fail (one|three)"/.test(input) ? {verdict:'code_wrong',reason:'real'} : {verdict:'unsure',reason:'not sure'};
+  const summary = await runNight(options(dir,{provider:fakeProvider({skeptic})}));
+  assert.equal(summary.failed,2);
+  assert.equal(summary.needsPerson,2);
+  const report = reportOf(dir);
+  assert.match(report,/^# Morning report\n\n## Decide this morning\n\n1\. /);
+  const decide = report.slice(0,report.indexOf('Run started'));
+  assert.equal(decide.match(/^\d+\. /gm).length,3);
+  const at = text => decide.indexOf(text);
+  assert.ok(at('fail one')>0 && at('fail one')<at('fail three') && at('fail three')<at('fail two'));
+  assert.equal(at('fail four'),-1);
+  assert.match(decide,/1\. .*fail one — confirmed failure\n {3}- Evidence: expected 200, got 403 SD_FAIL\n {3}- Action: .+\n2\. /);
+  assert.match(decide,/3\. .*fail two — disputed finding\n {3}- Evidence: Skeptic \(unsure\): not sure\n {3}- Action: /);
+  assert.match(decide,/_1 more in the sections below\._/);
+  assert.match(report,/Passed 1 · Failed 2 · Needs a person 2\./);
+  const sections = [...report.matchAll(/^## (.+?) \(\d+\)$/gm)].map(m=>m[1]);
+  assert.deepEqual(sections,['Failed','Needs a person','Passed'],'the long Passed list is last');
+  const passed = /L5: (pass five x+…)\n/.exec(report);
+  assert.equal(passed?.[1].length,160);
 });
 
 // ---------- --rounds mode ----------

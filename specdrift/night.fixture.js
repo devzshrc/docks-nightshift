@@ -7,18 +7,24 @@ import {runNight} from './night.js';
 
 export const SHA = 'a'.repeat(40);
 /** Requirement lines starting with pass, fail or flaky get a check; anything else gets none. */
-export function fakeProvider({onCall=()=>{},fail=()=>null,explore=()=>[]}={}) {
+// The skeptic reviews a Failed check; `skeptic({input})` returns the reply object (default: the code is wrong).
+export function fakeProvider({onCall=()=>{},fail=()=>null,explore=()=>[],skeptic=()=>({verdict:'code_wrong',reason:'The output shows a real mismatch.'})}={}) {
   return {id:'fake',supports:['text'],async generate(request) {
     const input = request.messages.filter(m=>m.role==='user').at(-1).content;
     const prd = /PRD: (\[.*\])\n/.exec(input);
     // The explorer proposes edge-case requirements; `explore({round,input})` returns the array it replies with.
     const round = /^Explorer task\. Round (\d+)\./.exec(input);
-    const agent = round ? 'explorer' : prd ? 'analyst' : 'triage';
+    const review = input.startsWith('Skeptic review.');
+    const agent = round ? 'explorer' : review ? 'skeptic' : prd ? 'analyst' : 'triage';
     onCall(agent,input);
     const error = fail(agent);
     if (error) throw error;
     if (round) {
       const reply = explore({round:Number(round[1]),input});
+      return {content:typeof reply==='string' ? reply : JSON.stringify(reply)};
+    }
+    if (review) {
+      const reply = skeptic({input});
       return {content:typeof reply==='string' ? reply : JSON.stringify(reply)};
     }
     if (!prd) return {content:'Start with the failing check.'};
