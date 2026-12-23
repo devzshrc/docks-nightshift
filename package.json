@@ -15,7 +15,7 @@
     "prepack": "npm run check:scaffold",
     "live": "tsx scripts/live.ts",
     "sonar": "sh scripts/scan.sh",
-    "test": "node --test scripts/viewer.test.mjs specdrift/*.test.js specdrift/team/*.test.js",
+    "test": "node --test scripts/viewer.test.mjs scripts/tasks.test.mjs specdrift/*.test.js specdrift/team/*.test.js",
     "web": "node web/server.mjs"
   },
   "dependencies": {

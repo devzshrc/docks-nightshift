@@ -63,3 +63,14 @@ nav{margin:12px 0}nav button{min-height:44px}p{margin:6px 0}
 .trial span:nth-child(2):before{content:'Baseline'}.trial span:nth-child(3):before{content:'Current'}.trial span:nth-child(4):before{content:'Candidate'}
 .cols{display:block}h2{margin-bottom:20px}section{padding:8px 0}
 }
+#runs{color:#08785d;text-decoration:none;font-weight:600}
+.headline{font-size:clamp(23px,2.35vw,34px);line-height:1.2;letter-spacing:-.04em;font-weight:650;margin:16px 0 12px;max-width:40ch}
+.advice{font-size:16px;color:#505953;line-height:1.55}
+.label{display:block;color:#627068;font-size:12px;text-transform:uppercase;letter-spacing:.08em;margin-top:28px}
+h2{font-size:16px;font-weight:400;line-height:1.55;letter-spacing:0;margin:6px 0 24px;padding-bottom:22px;border-bottom:1px solid #e4eae6}
+.more>summary,section summary{color:#08785d;font-weight:550;padding:14px 8px}
+.more>summary:before,section summary:before{content:'+'}
+.more[open]>summary:before,section details[open]>summary:before{content:'−'}
+.trial.bad>summary{border-radius:8px}
+.patch{border-top:1px solid #e4eae6;padding-top:14px;margin-top:8px}
+@media(max-width:900px){aside{padding:16px 5vw}.item{min-height:34px;padding:7px}nav{margin:6px 0}nav button{min-height:34px}.content{padding-top:20px}.bar{gap:10px}.meta summary{padding:6px}strong{font-size:17px}.headline{margin-top:10px}article p{margin-bottom:14px}}

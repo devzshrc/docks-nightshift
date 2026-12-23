@@ -59,3 +59,12 @@ form select,#git input:not([type=checkbox]){display:block;width:100%;margin:7px 
 .script{height:155px;font:13px/1.5 monospace}
 .script:placeholder-shown{height:56px}
 @media(min-width:801px){aside{position:sticky;top:20px}}
+.intro{margin:-6px 0 32px;color:#08785d;font-weight:550;word-spacing:2px}
+summary{cursor:pointer;color:#08785d;padding:12px 0;font-weight:550}
+#guide{margin:-8px 0 20px}
+textarea#source{height:190px}
+#outcome section p{font-size:15px;color:#303a34;margin:8px 0;line-height:1.55}
+#outcome section{padding:16px 0}
+form button.primary{min-width:180px}
+@media(max-width:800px){.intro{font-size:13px;word-spacing:0;margin-bottom:20px}}
+@media(max-width:480px){header{flex-wrap:wrap;height:auto;padding-block:12px}nav{height:36px;gap:18px}}

@@ -60,12 +60,12 @@ function setup(s){
  h('p',{},'Each trial starts with fresh sessions and isolated sample data.')]
  const repoInfo=[h('h3',{},'Repository checks'),h('p',{},'Uses your local GitHub CLI access. Only use repositories you have permission to test.'),h('h3',{},'Isolated execution'),h('p',{},'Checks run without network access. Choose a trusted local image with your runtime and dependencies installed. Each check runs twice per revision.')]
  const hint='Use synthetic data. This pilot tests the sample app’s archive and downgrade flows. Other requirements stay visible for review.'
- put(main,h('a',{href:'#runs'},'← Runs'),h('h1',{},'Set up verification'),h('div',{class:'grid'},
+ put(main,h('a',{href:'#runs'},'← Runs'),h('h1',{},'What do you want to test?'),h('p',{class:'intro'},'1. Choose a project  →  2. Check the plan  →  3. See results'),h('div',{class:'grid'},
  h('form',{},
  field('Project type',h('select',{id:'mode'},h('option',{value:'sample'},'Workspace sample'),h('option',{value:'github'},'GitHub repository'))),
- h('div',{id:'git',hidden:true},
+ h('p',{id:'guide'},'Try the prefilled sample or select GitHub repository to test your own code.'),h('div',{id:'git',hidden:true},
  field('GitHub repository',h('input',{id:'repo',placeholder:'owner/repository or https://github.com/owner/repository'})),
- h('div',{class:'refs'},field('Current ref',h('input',{id:'head',placeholder:'Default branch'})),field('Baseline ref',h('input',{id:'base',placeholder:'Optional branch, tag or SHA'}))),
+ h('div',{class:'refs'},field('Current version',h('input',{id:'head',placeholder:'Default branch'})),field('Earlier version',h('input',{id:'base',placeholder:'Optional branch, tag or SHA'}))),
  field('Local Docker image',h('input',{id:'image',list:'images',value:'node:24-alpine'})),
  h('datalist',{id:'images'},h('option',{},'node:24-alpine'),h('option',{},'python:3.12-alpine')),
  h('label',{class:'choice'},h('input',{id:'ai',type:'checkbox'}),'Send selected source files and the PRD to Tirion to draft checks. Review repository permissions first.')),
@@ -77,13 +77,13 @@ function setup(s){
  h('aside',{id:'env'},sampleInfo)))
  $('#mode').onchange=()=>{
  const git=$('#mode').value==='github'
- $('#git').hidden=!git;$('#repo').required=git
+ $('#guide').hidden=git;$('#git').hidden=!git;$('#repo').required=git
  put($('#env'),git?repoInfo:sampleInfo)
  $('#hint').textContent=git?'Paste text or import Markdown. Each nonempty line appears for review. Avoid secrets.':hint
  if(git){$('#source').value='';$('#name').value=''}
  if(!git){$('#source').value=s.source;$('#name').value='Team workspace'}
  }
- if(!draft){$('#mode').value='github';$('#mode').onchange()}
+ if(!draft)$('#mode').onchange()
  if(draft?.repo){
  $('#mode').value='github';$('#mode').onchange()
  for(const k of ['repo','base','head','image','source','name'])$('#'+k).value=draft[k]
@@ -107,10 +107,10 @@ function review(){
  if(!plan){location.hash='setup';return}
  if(plan.repo)return reviewGit()
  const count=plan.rows.reduce((n,r)=>n+(r.question?0:r.checks.length),0)
- main.innerHTML=`<a href="#setup">← Edit setup</a><h1>Review checks</h1><div class="grid"><div>
- ${plan.rows.map(r=>`<section><b>${esc(r.quote)}</b>${r.question||!r.checks.length?`<p>${esc(r.question||'No supported check')}</p>`:`<ul>${r.checks.map(c=>'<li>'+esc(c)+'</li>').join('')}</ul>`}</section>`).join('')}</div>
+ main.innerHTML=`<a href="#setup">← Edit setup</a><h1>Review checks</h1><p class="intro">Expand a requirement to see what we’ll test. Questions stay open for review.</p><div class="grid"><div>
+ ${plan.rows.map(r=>`<section><b>${esc(r.quote)}</b>${r.question||!r.checks.length?`<p>${esc(r.question||'No supported check')}</p>`:`<details><summary>View checks (${r.checks.length})</summary><ul>${r.checks.map(c=>'<li>'+esc(c)+'</li>').join('')}</ul></details>`}</section>`).join('')}</div>
  <aside><h3>${esc(draft.name)}</h3><p>${count} checks · Two attempts per build</p>
- <label class="choice"><input type="checkbox" id="repair">Allow one Tirion request to repair the synthetic export policy. This uses your model account.</label>
+ <label class="choice"><input type="checkbox" id="repair">Optional · Allow one Tirion request to repair the synthetic export policy. This uses your model account.</label>
  <label class="choice"><input type="checkbox" id="approve">I approve these checks and the listed gaps.</label>
  ${!count?'<p>Add a supported requirement.</p>':!plan.ready?'<p>Start Docker and install Chromium. Reopen setup to retry.</p>':''}
  <button class="primary" disabled>Start verification →</button></aside></div>`
@@ -125,7 +125,7 @@ function monitor(r){
  const sec=Math.max(0,Math.floor(((live?Date.now():Date.parse(last?.timestamp||r.started))-Date.parse(r.started))/1000))
  const control=live?'Stop':r.status==='completed'?null:'Resume'
  const controls=[control?h('button',{id:'toggle'},control):null,doc?h('a',{class:'primary',href:'/reports/'+encodeURIComponent(r.id)},'Open report ↗'):null]
- if(!$('#monitor'))put(main,h('a',{href:'#runs'},'← Runs'),h('div',{id:'monitor',class:'top'},h('h1',{},r.name),h('div',{id:'controls'})),h('div',{id:'snapshot'}),h('div',{class:'grid'},h('div',{},h('h3',{},'Activity'),h('div',{id:'events'})),h('aside',{id:'findings'})))
+ if(!$('#monitor'))put(main,h('a',{href:'#runs'},'← Runs'),h('div',{id:'monitor',class:'top'},h('h1',{},r.name),h('div',{id:'controls'})),h('div',{id:'snapshot'}),h('div',{class:'grid'},h('div',{},h('div',{id:'outcome'}),h('details',{},h('summary',{},'Full activity log'),h('div',{id:'events'}))),h('aside',{id:'findings'})))
  if($('#controls').dataset.key!==r.status+!!doc){
  $('#controls').dataset.key=r.status+!!doc;put($('#controls'),controls)
  if(control)$('#toggle').onclick=e=>action(e.target,async()=>{await api(control.toLowerCase(),{id:r.id});await route()})
@@ -133,6 +133,8 @@ function monitor(r){
  put($('#snapshot'),h('div',{class:'banner'},pillEl(r.status),h('span',{},'Run '+(r.id?.slice(0,8)??'')),h('span',{},`${Math.floor(sec/60)}m ${sec%60}s`),h('b',{},`${finished.size} completed trials`)),
  live&&progress?h('progress',{'aria-label':'Trial progress',value:Number(progress.completed),max:Number(progress.completed)+Number(progress.remaining)}):null,
  r.error?h('p',{},r.error):null)
+ put($('#outcome'),h('h3',{},live?'Checking your requirements…':doc?'Results by requirement':'Verification paused'),live?h('p',{},'You can leave this page and return through Runs.'):null,
+ ...(doc?.requirements||[]).map(q=>h('section',{},pillEl(q.status),h('p',{},q.quote))))
  const rows=events.slice(-100).reverse().map(e=>h('div',{class:'event'},h('time',{},new Date(e.timestamp).toLocaleTimeString()),h('span',{},h('b',{},e.stage),` · ${e.status}`,e.build?h('small',{},`${e.requirement} · ${e.build} · Attempt ${e.attempt}`):null)))
  put($('#events'),rows.length?rows:h('p',{},'Preparing the workspace…'))
  put($('#findings'),h('h3',{},live?'Live findings':r.recommendation||'Run details'),
