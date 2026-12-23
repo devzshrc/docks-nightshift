@@ -62,7 +62,24 @@ Omega dispatches the plan, baseline, current, investigation, repair, verificatio
 
 The pilot uses fixed local fixture versions and approved adapters for R-03 and R-07. R-05 asks for clarification. It does not infer arbitrary app controls from prose. Only use synthetic data. The browser and local controller run on the host. Docker isolates the sample service. The repair adapter only accepts one policy expression. No remote change is applied.
 
-Tirion implemented the core workflow, fixture, runner and repair checks. Codex helped with planning, setup, the offline viewer, debugging and integration tests. The main SonarQube gate covers the worker, not the candidate. This pilot is not a six-hour qualification run.
+Tirion implemented the core workflow, fixture, runner and repair checks. Codex helped with planning, setup, the offline viewer, debugging and integration tests. The main SonarQube gate covers the worker, not the candidate. The `specdrift` pilot described above is not a six-hour qualification run. The night loop logs are listed under Run logs.
+
+## AI tools
+
+Tirion is the main build tool. It wrote the night loop, the skeptic review, the incident team and the Sonar fixes. We also used Codex and Claude Code. Claude Code helped with planning, task descriptions, verification runs, git, a small part of this README and the copy of the run logs.
+
+## Run logs
+
+Two unattended night loops ran on 23 December 2026 (times in IST):
+
+| Folder | Code | From | To |
+|---|---|---|---|
+| `runs/2026-12-23-run-1/` | night loop | about 02:24 | 09:19 |
+| `runs/2026-12-23-run-2/` | night loop with skeptic | 02:46 | 10:00 |
+
+Each `night.jsonl` has a timestamp on every line. The log of run 1 also has earlier short test runs. The log of run 2 starts with one incident team run.
+
+A reported failure can be a wrong check and not a code bug. In run 2, the R-07 failure looks like a wrong check, although the skeptic confirmed it. A person must read each result before they act.
 
 ## Night shift incident team
 
